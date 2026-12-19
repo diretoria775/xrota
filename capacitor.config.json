@@ -1,0 +1,8 @@
+{
+  "appId": "br.com.xdigitall.xrota",
+  "appName": "XROTA",
+  "webDir": "www",
+  "backgroundColor": "#07070a",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "always" }
+}
