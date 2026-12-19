@@ -263,10 +263,24 @@
   }
   const LARG = { normal: ['interpolate', ['linear'], ['zoom'], 5, 4, 10, 7, 15, 13], nav: ['interpolate', ['linear'], ['zoom'], 8, 9, 13, 16, 16, 30, 18, 52] };
   const CASCA = { normal: ['interpolate', ['linear'], ['zoom'], 5, 7, 10, 11, 15, 19], nav: ['interpolate', ['linear'], ['zoom'], 8, 13, 13, 22, 16, 40, 18, 66] };
+  const COR_NAV = '#16c75a';
   function modoNav(on) {
     const m = S.map; if (!m || !m.getLayer('xr-base-l')) return;
     ['xr-base-l', 'xr-segs-l', 'xr-feito-l', 'xr-alt-l'].forEach(l => m.setPaintProperty(l, 'line-width', on ? LARG.nav : LARG.normal));
     m.setPaintProperty('xr-case', 'line-width', on ? CASCA.nav : CASCA.normal);
+    /* navegando: a linha do caminho fica verde, com setas; trechos de terra e críticos continuam amarelo e vermelho por cima */
+    m.setPaintProperty('xr-base-l', 'line-color', on ? COR_NAV : COR.nv);
+    m.setFilter('xr-segs-l', on ? ['in', ['get', 'cls'], ['literal', ['terra', 'critico']]] : null);
+    if (m.getLayer('xr-setas')) m.setLayoutProperty('xr-setas', 'icon-size', on ? ['interpolate', ['linear'], ['zoom'], 10, .55, 16, 1, 18, 1.4] : ['interpolate', ['linear'], ['zoom'], 5, .3, 12, .5, 16, .7]);
+  }
+  function imagemSeta(m) {
+    if (m.hasImage('xr-seta')) return;
+    const N = 64, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d');
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const seta = () => { g.beginPath(); g.moveTo(22, 14); g.lineTo(42, 32); g.lineTo(22, 50); g.stroke(); };
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 14; seta();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 8; seta();
+    m.addImage('xr-seta', g.getImageData(0, 0, N, N), { pixelRatio: 2 });
   }
   function camadasRota() {
     const m = S.map; const fc = { type: 'FeatureCollection', features: [] };
@@ -276,6 +290,8 @@
     add({ id: 'xr-case', type: 'line', source: 'xr-base', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#000', 'line-width': CASCA.normal } });
     add({ id: 'xr-base-l', type: 'line', source: 'xr-base', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': COR.nv, 'line-width': LARG.normal } });
     add({ id: 'xr-segs-l', type: 'line', source: 'xr-segs', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': LARG.normal } });
+    imagemSeta(m);
+    add({ id: 'xr-setas', type: 'symbol', source: 'xr-base', layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 8, 90, 16, 120], 'icon-image': 'xr-seta', 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, .3, 12, .5, 16, .7], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
     add({ id: 'xr-feito-l', type: 'line', source: 'xr-feito', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3a3d44', 'line-width': LARG.normal } });
     if (!m._xrClick) { m._xrClick = 1; m.on('click', 'xr-alt-l', e => { if (S.nav || !S.plano) return; const x = anMap.get(e.features[0].properties.id); if (x) { selecionar(x); marcarCartao(); } }); }
     if (S.nav) modoNav(true);
@@ -285,7 +301,7 @@
   function desenharRota(a, semZoom) {
     const m = S.map; if (!m || !m.getSource('xr-base')) return;
     m.getSource('xr-base').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: a.shape.map(ll) } });
-    m.getSource('xr-segs').setData({ type: 'FeatureCollection', features: a.segs.filter(s => s.cls !== 'nv').map(s => ({ type: 'Feature', properties: { c: COR[s.cls] }, geometry: { type: 'LineString', coordinates: E.slice(a.shape, a.cum, s.a, s.b).map(ll) } })) });
+    m.getSource('xr-segs').setData({ type: 'FeatureCollection', features: a.segs.filter(s => s.cls !== 'nv').map(s => ({ type: 'Feature', properties: { c: COR[s.cls], cls: s.cls }, geometry: { type: 'LineString', coordinates: E.slice(a.shape, a.cum, s.a, s.b).map(ll) } })) });
     const outras = S.plano ? uniqAn(S.plano.opcoes).filter(x => x !== a) : [];
     m.getSource('xr-alt').setData({ type: 'FeatureCollection', features: (S.nav ? [] : outras).map(o => ({ type: 'Feature', properties: { id: o.__id }, geometry: { type: 'LineString', coordinates: o.shape.map(ll) } })) });
     m.getSource('xr-feito').setData({ type: 'FeatureCollection', features: [] });

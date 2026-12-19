@@ -460,7 +460,9 @@
     extra = extra || {}; const P = (t, f) => progress && progress(t, f);
     const semTerra = !!(prefs.evitarTerra || prefs.evitarSemPav);
     P('Calculando rotas para o seu veículo', 0.02);
-    const pedidos = extra.so ? [[extra.so, semTerra, 0]] : [['rapida', semTerra, 0], ['curta', semTerra, 0], ['segura', true, 2]];
+    /* mais alternativas: o motor de rotas devolve até 2 caminhos extras por pedido; se o anti-terra estiver ligado,
+       pede também um caminho livre, que aparece marcado em amarelo quando tiver terra */
+    const pedidos = extra.so ? [[extra.so, semTerra, 0]] : [['rapida', semTerra, 2], ['curta', semTerra, 0], ['segura', true, 2]].concat(semTerra ? [['rapida', false, 1]] : []);
     let erros = [];
     const res = await Promise.all(pedidos.map(([m, st, alt]) => E.route(o, d, v, m, st, alt).catch(e => { erros.push(e); return null; })));
     let semAlternativa = false;
@@ -472,7 +474,7 @@
     if (!cands.length) { const e = new Error(E.erroAmigavel(erros[0])); e.code = erros[0] && erros[0].code; throw e; }
     const uniq = [];
     for (const c of cands) { const s = c.trip.summary; const u = uniq.find(x => Math.abs(x.trip.summary.length - s.length) < 0.2 && Math.abs(x.trip.summary.time - s.time) < 45); if (u) { u.modos.add(c.modo); continue; } c.modos = new Set([c.modo]); uniq.push(c); }
-    const lista = uniq.slice(0, 4);
+    const lista = uniq.slice(0, 5);
     P('Lendo o pavimento das rotas', 0.3);
     let feitas = 0;
     const an = await Promise.all(lista.map(async c => {
@@ -486,14 +488,17 @@
   function montar(an, prefs, extra, semTerra, semAlternativa) {
     const okRotas = an.filter(a => !a.viol.length);
     const rejeitadas = an.filter(a => a.viol.length);
-    const pick = (fn) => okRotas.slice().sort(fn)[0] || null;
+    /* com o anti-terra ligado, rápida/curta/segura saem das rotas sem terra; a com terra só aparece como alternativa */
+    const limpas = okRotas.filter(a => a.km.terra + a.km.critico < 0.05);
+    const base = semTerra && limpas.length ? limpas : okRotas;
+    const pick = (fn) => base.slice().sort(fn)[0] || null;
     const rapida = pick((a, b) => a.time - b.time);
     const curta = pick((a, b) => a.total - b.total);
     const segura = pick((a, b) => E.score(a, prefs) - E.score(b, prefs));
     const out = [];
     const add = (a, modo) => { if (!a) return; out.push({ modo, a }); };
     if (extra.so) add(segura, extra.so); else { add(rapida, 'rapida'); add(curta, 'curta'); add(segura, 'segura'); }
-    if (!extra.so) okRotas.filter(a => !out.some(o => o.a === a)).sort((x, y) => x.time - y.time).slice(0, 2).forEach(a => add(a, 'alternativa'));
+    if (!extra.so) okRotas.filter(a => !out.some(o => o.a === a)).sort((x, y) => x.time - y.time).slice(0, 3).forEach(a => add(a, 'alternativa'));
     const terraTodas = okRotas.length && okRotas.every(a => a.km.terra + a.km.critico > 0.05);
     return { opcoes: out, rejeitadas, semAlternativa: semAlternativa || (semTerra && terraTodas), prefs };
   }
