@@ -252,7 +252,7 @@
     S.style = S.prefs.tema === 'escuro' ? noturno(JSON.parse(S.styleBase)) : JSON.parse(S.styleBase);
     const ult = store.get('ultimaPos', null);
     S.map = new maplibregl.Map({ container: 'map', style: S.style, center: ult ? [ult[1], ult[0]] : [CFG.START.lon, CFG.START.lat], zoom: ult ? 12 : CFG.START.zoom, attributionControl: { compact: true }, maxPitch: 65 });
-    S.map.on('style.load', camadasRota);
+    S.map.on('style.load', () => { camadasRodovias(); camadasRota(); });
     S.map.on('dragstart', () => { if (S.nav) { S.follow = false; $('#btnRecentrar').hidden = false; } });
     S.map.on('click', e => { if (S.picking) { S.picking = false; document.body.classList.remove('picking'); definirDestino({ nome: 'Ponto no mapa', det: e.lngLat.lat.toFixed(5) + ', ' + e.lngLat.lng.toFixed(5), p: [e.lngLat.lat, e.lngLat.lng] }); } });
   }
@@ -281,6 +281,21 @@
     g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 14; seta();
     g.strokeStyle = '#ffffff'; g.lineWidth = 8; seta();
     m.addImage('xr-seta', g.getImageData(0, 0, N, N), { pixelRatio: 2 });
+  }
+  /* cores por tipo de rodovia: federais (BR-), estaduais (PA-, MT-…) e vicinais de terra */
+  const ROD = { federal: '#eef1f5', estadual: '#4f9be8', vicinal: '#b07a3c' };
+  const UFS = ['AC-', 'AL-', 'AP-', 'AM-', 'BA-', 'CE-', 'DF-', 'ES-', 'GO-', 'MA-', 'MT-', 'MS-', 'MG-', 'PA-', 'PB-', 'PR-', 'PE-', 'PI-', 'RJ-', 'RN-', 'RS-', 'RO-', 'RR-', 'SC-', 'SP-', 'SE-', 'TO-'];
+  function camadasRodovias() {
+    const m = S.map, st = m.getStyle(); if (!st || m.getLayer('xr-rod-fed')) return;
+    const src = Object.keys(st.sources).find(k => st.sources[k].type === 'vector'); if (!src) return;
+    const rotulo = (st.layers.find(l => l.type === 'symbol') || {}).id;
+    const larg = (a, b) => ['interpolate', ['linear'], ['zoom'], 4, a, 8, b, 12, b * 2, 15, b * 3.5];
+    const ref3 = ['slice', ['coalesce', ['get', 'ref'], ''], 0, 3];
+    try {
+      m.addLayer({ id: 'xr-rod-vic', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 8, filter: ['all', ['==', ['geometry-type'], 'LineString'], ['any', ['==', ['get', 'class'], 'track'], ['all', ['match', ['get', 'class'], ['tertiary', 'minor'], true, false], ['==', ['get', 'surface'], 'unpaved']]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.vicinal, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, .6, 12, 1.6, 15, 3.5], 'line-opacity': .9 } }, rotulo);
+      m.addLayer({ id: 'xr-rod-est', type: 'line', source: src, 'source-layer': 'transportation_name', minzoom: 5, filter: ['match', ref3, UFS, true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.estadual, 'line-width': larg(.7, 1.6), 'line-opacity': .95 } }, rotulo);
+      m.addLayer({ id: 'xr-rod-fed', type: 'line', source: src, 'source-layer': 'transportation_name', minzoom: 4, filter: ['==', ref3, 'BR-'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.federal, 'line-width': larg(1, 2.2), 'line-opacity': .95 } }, rotulo);
+    } catch (e) { console.warn('camadas de rodovias', e); }
   }
   function camadasRota() {
     const m = S.map; const fc = { type: 'FeatureCollection', features: [] };
@@ -587,6 +602,7 @@
         <div><dt>${ic('fuel')}Consumo</dt><dd>${cons ? `≈ ${nf(cons.litros, 0)} L de ${cons.comb}${cons.custo ? ' · ' + brl(cons.custo) : ''}` : 'Informe o consumo do veículo'}</dd></div>
         <div><dt>${ic('park')}Paradas</dt><dd>${nPostos} posto(s) · ${nRest} restaurante(s)${nPar ? ' · ' + nPar + ' área(s) de descanso' : ''}</dd></div>
         <div><dt>${ic('warn')}Condições</dt><dd>${cond.length + occ.length ? `${cond.length} alerta(s) da via · ${occ.length} relato(s) da comunidade` : 'Nenhum alerta conhecido'}</dd></div>
+        ${a.dnitKm >= 1 ? `<div><dt>${ic('road')}Rodovias federais</dt><dd>${fKmK(a.dnitKm)} conferidos no DNIT${a.duplicadaKm >= 1 ? ` · <b>${fKmK(a.duplicadaKm)} de pista duplicada</b>` : ''}${a.snvVersao ? ` · SNV ${esc(a.snvVersao)}` : ''}</dd></div>` : ''}
         ${a.balsa ? `<div><dt>${ic('ferry')}Balsa</dt><dd>A rota tem travessia de balsa</dd></div>` : ''}
       </dl>
       ${pesado ? `<details><summary>${ic('truck')}Restrições para ${esc(v.nome)}</summary><ul>${lims || '<li>Nenhum limite de peso, altura, largura ou comprimento cadastrado no OpenStreetMap neste trajeto.</li>'}${restr.map(x => `<li>${esc(x.txt)}</li>`).join('')}<li class="muted">O motor de rotas já desviou das vias com restrição cadastrada para estas medidas. Placa na estrada vale mais que o mapa.</li></ul></details>` : ''}
@@ -611,7 +627,7 @@
     const k = a.km, modos = S.plano.opcoes.filter(o => o.a === a).map(o => o.modo);
     let pos = 0, barra = ''; a.segs.forEach(s => { if (s.a > pos + 1) barra += `<i style="width:${(s.a - pos) / a.total * 100}%;background:${COR.nv}"></i>`; barra += `<i style="width:${(s.b - s.a) / a.total * 100}%;background:${COR[s.cls]}"></i>`; pos = s.b; }); if (pos < a.total - 1) barra += `<i style="width:${(a.total - pos) / a.total * 100}%;background:${COR.nv}"></i>`;
     const info = []; if (k.terra >= .05) info.push(`<b>${fKmK(k.terra)} de terra</b>`); if (k.critico >= .05) info.push(`<b>${fKmK(k.critico)} crítico</b>`); if (k.nv > 1) info.push(`<b>${fKmK(k.nv)} sem dados</b>`);
-    if (!info.length) info.push(`${ic('check')} Pavimento confirmado`); if (a.bloqueio) info.push(`<b>${a.bloqueio} ocorrência(s)</b>`); if (a.pedagio.tem) info.push('Pedágio'); info.push(a.paradas.filter(p => p.tipo === 'combustivel').length + ' postos');
+    if (!info.length) info.push(`${ic('check')} Pavimento confirmado`); if (a.duplicadaKm >= 1) info.push(`${fKmK(a.duplicadaKm)} duplicada`); if (a.bloqueio) info.push(`<b>${a.bloqueio} ocorrência(s)</b>`); if (a.pedagio.tem) info.push('Pedágio'); info.push(a.paradas.filter(p => p.tipo === 'combustivel').length + ' postos');
     return `<article class="rmini" data-a="selR" data-id="${a.__id}"><header>${modos.map(m => `<span class="tag ${m}">${MODOS[m]}</span>`).join('')}${k.nv > 1 ? '<span class="tag nv">Não verificada</span>' : ''}</header>
       <div class="rmain"><b>${fT(a.time)}</b><span>${fKm(a.total)} · chegada ${fHora(a.time)}</span></div>${a.vias.length ? `<p class="vias">via ${a.vias.map(esc).join(', ')}</p>` : ''}
       <div class="cbar">${barra}</div><div class="info">${info.map(x => `<span>${x}</span>`).join('')}</div>
@@ -908,6 +924,8 @@
   const fecharMenu = () => document.body.classList.remove('menu');
   function abrirLegenda() {
     modal(`<h2>Legenda</h2><h3>Pavimento da rota</h3><ul class="leg">${Object.keys(COR).map(c => `<li><i style="background:${COR[c]}"></i>${PAV[c]}</li>`).join('')}</ul><p class="muted small">Cinza quer dizer que o OpenStreetMap não informa o pavimento. O XROTA nunca chama esse trecho de asfalto.</p>
+      <h3>Tipos de rodovia no mapa</h3><ul class="leg"><li><i style="background:${ROD.federal}"></i>Federal (BR)</li><li><i style="background:${ROD.estadual}"></i>Estadual (PA, MT, GO…)</li><li><i style="background:${ROD.vicinal}"></i>Vicinal e estrada de terra</li></ul>
+      <p class="muted small">Pavimento das BRs: dado oficial do DNIT (SNV) quando disponível; demais vias: OpenStreetMap.</p>
       <h3>Comunidade</h3><ul class="leg">${Object.keys(RT).map(k => `<li><span class="ri" style="background:${RT[k].c}">${ic(RT[k].i)}</span>${esc(RT[k].n)} · vale ${RT[k].h >= 48 ? Math.round(RT[k].h / 24) + ' dias' : RT[k].h + ' h'}</li>`).join('')}</ul>
       <p class="muted small">Trânsito em tempo real: vem dos relatos de "Trânsito intenso" da comunidade. Um provedor pago de trânsito pode ser ligado depois, com autorização.</p>`);
   }

@@ -228,6 +228,7 @@
     if (tags.ford && tags.ford !== 'no') { cls = 'critico'; why.push('Travessia de rio sem ponte (vau)'); }
     return { cls, ver, why, fonte };
   };
+  E.ROD_FED = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified']);
   const VICINAL = new Set(['tertiary', 'unclassified', 'residential', 'service_other', 'service']);
 
   /* ============ limites do veículo ============ */
@@ -332,6 +333,59 @@
     }).filter(Boolean).sort((a, b) => a.d - b.d);
   };
 
+  /* ============ SNV do DNIT: situação oficial das rodovias federais ============
+     Blocos de 1 grau em dados/snv/, gerados pela rotina ferramentas/snv_build.py.
+     DUP duplicada · PAV pavimentada · EOD em obras de duplicação · EOP em obras de pavimentação · IMP/LEN terra */
+  const SNV = { idx: undefined, cel: new Map() };
+  async function snvIndice() {
+    if (SNV.idx !== undefined) return SNV.idx;
+    try { const r = await fetch('dados/snv/index.json', { cache: 'no-cache' }); SNV.idx = r.ok ? await r.json() : null; if (SNV.idx) SNV.idx._set = new Set(SNV.idx.blocos); }
+    catch (e) { SNV.idx = null; }
+    return SNV.idx;
+  }
+  function snvCelula(k) {
+    if (!SNV.cel.has(k)) SNV.cel.set(k, fetch('dados/snv/' + k + '.json').then(r => r.ok ? r.json() : []).catch(() => []).then(segs => {
+      const B = new Map(); // grade de 0,01 grau -> pedaços [x0,y0,x1,y1,sit,br]
+      for (const [sit, br, , c] of segs) for (let i = 0; i + 3 < c.length; i += 2) {
+        const pc = [c[i], c[i + 1], c[i + 2], c[i + 3], sit, br];
+        const gx0 = Math.floor(Math.min(c[i], c[i + 2]) * 100), gx1 = Math.floor(Math.max(c[i], c[i + 2]) * 100);
+        const gy0 = Math.floor(Math.min(c[i + 1], c[i + 3]) * 100), gy1 = Math.floor(Math.max(c[i + 1], c[i + 3]) * 100);
+        for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) { const g = gx + ':' + gy; if (!B.has(g)) B.set(g, []); B.get(g).push(pc); }
+      }
+      return B;
+    }));
+    return SNV.cel.get(k);
+  }
+  /* prepara a consulta para uma rota: baixa só os blocos por onde ela passa */
+  E.snvPrep = async function (shape) {
+    const idx = await snvIndice(); if (!idx) return null;
+    const ks = new Set();
+    for (let i = 0; i < shape.length; i += 3) { const la = Math.floor(shape[i][0]), lo = Math.floor(shape[i][1]); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = (la + a) + '_' + (lo + b); if (idx._set.has(k)) ks.add(k); } }
+    const grades = await Promise.all([...ks].map(snvCelula));
+    const fn = p => { // p = [lat, lon] -> {sit, br, d (m)} do trecho mais perto até 60 m
+      const x = p[1], y = p[0], gx = Math.floor(x * 100), gy = Math.floor(y * 100), kx = 111320 * Math.cos(y * Math.PI / 180), ky = 110570;
+      let best = null;
+      for (const B of grades) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const l = B.get((gx + a) + ':' + (gy + b)); if (!l) continue;
+        for (const [x0, y0, x1, y1, sit, br] of l) {
+          const ax = (x1 - x0) * kx, ay = (y1 - y0) * ky, px = (x - x0) * kx, py = (y - y0) * ky, L = ax * ax + ay * ay;
+          const t = L ? Math.max(0, Math.min(1, (px * ax + py * ay) / L)) : 0; const d = Math.hypot(px - t * ax, py - t * ay);
+          if (d < 60 && (!best || d < best.d)) best = { sit, br, d };
+        }
+      }
+      return best;
+    };
+    fn.versao = idx.versao; return fn;
+  };
+  /* situação do DNIT ao longo de um pedaço da rota (maioria das amostras) */
+  function snvTrecho(snv, shape, cum, a, b) {
+    const n = Math.max(1, Math.min(12, Math.round((b - a) / 400))); const cont = {}; let ach = 0, br = '';
+    for (let i = 0; i < n; i++) { const r = snv(E.pointAt(shape, cum, a + (b - a) * (i + .5) / n)); if (r) { ach++; cont[r.sit] = (cont[r.sit] || 0) + 1; br = br || r.br; } }
+    if (ach < n / 2) return null;
+    let sit = null, m = 0; for (const k in cont) if (cont[k] > m) { m = cont[k]; sit = k; }
+    return { sit, br };
+  }
+
   /* ============ análise completa de uma rota ============ */
   E.analyze = async function (trip, v, opts, progress) {
     opts = opts || {}; const P = (t, f) => progress && progress(t, f);
@@ -339,6 +393,7 @@
     const shape = E.decode(leg.shape), cum = E.cumulative(shape), total = cum[cum.length - 1] || 1;
     const man = (leg.maneuvers || []).map(m => Object.assign({}, m, { along: cum[Math.min(m.begin_shape_index, cum.length - 1)] }));
     const notes = [];
+    const snv = opts.snv !== undefined ? opts.snv : await E.snvPrep(shape).catch(() => null);
 
     P('Lendo cada trecho da estrada', 0.05);
     let tr = opts.tr || { edges: [], falhas: 1, partes: 1 };
@@ -364,11 +419,21 @@
     const km = { asfalto: 0, pavimentada: 0, terra: 0, critico: 0, nv: 0 };
     let nvVicinal = 0, terraVicinal = 0, vicinal = 0, pedagioTrechos = 0, prevToll = false;
     const segs = [], alerts = [], viol = [], limites = {}, roads = new Map(), limitesVel = [];
-    let coberto = 0;
+    let coberto = 0, dupKm = 0, dnitKm = 0, obraAvis = 0, obraDup = 0;
     for (const ed of tr.edges) {
       const len = ed.b - ed.a; coberto += len;
       const tags = tg.map.get(ed.way);
       const c = E.classify(tags, ed);
+      /* dado oficial do DNIT para rodovia federal: corrige pavimento desatualizado no OpenStreetMap */
+      const sv = snv && E.ROD_FED.has(ed.rc) ? snvTrecho(snv, shape, cum, ed.a, ed.b) : null;
+      if (sv) {
+        if ((sv.sit === 'PAV' || sv.sit === 'DUP' || sv.sit === 'EOD') && c.cls !== 'critico') { c.cls = 'asfalto'; c.ver = true; c.fonte = 'DNIT'; }
+        else if ((sv.sit === 'LEN' || sv.sit === 'IMP' || sv.sit === 'EOP') && c.cls !== 'asfalto' && c.cls !== 'pavimentada') { c.cls = 'terra'; c.ver = true; c.fonte = 'DNIT'; }
+        if (sv.sit === 'DUP') dupKm += len;
+        if (sv.sit === 'EOP' && !obraAvis) { obraAvis = 1; alerts.push({ tipo: 'obra', along: ed.a, p: E.pointAt(shape, cum, ed.a), sev: 'medio', txt: 'Em obras de pavimentação (DNIT)' + (sv.br ? ' · BR-' + sv.br : '') }); }
+        if (sv.sit === 'EOD' && !obraDup) { obraDup = 1; alerts.push({ tipo: 'obra', along: ed.a, p: E.pointAt(shape, cum, ed.a), sev: 'info', txt: 'Em obras de duplicação (DNIT)' + (sv.br ? ' · BR-' + sv.br : '') }); }
+        dnitKm += len;
+      }
       const lim = E.checkLimits(tags, v);
       const nome = (tags && (tags.ref || tags.name)) || ed.names[0] || '';
       if (lim.some(l => l.viol)) c.cls = 'critico';
@@ -435,7 +500,7 @@
       trip, shape, cum, total, time: trip.summary.time, man, segs, km: toKm(km), alerts: ded, viol, limites, paradas, ocorrencias: ocorr, bloqueio,
       pctConfirmado: pavConf / total, vicinalKm: vicinal / 1000, nvVicinalKm: nvVicinal / 1000, terraVicinalKm: terraVicinal / 1000,
       pedagio: { tem: !!trip.summary.has_toll || pedagioTrechos > 0, pracas: (pois || []).filter(x => x.tipo === 'pedagio').length, consultado: !!pois },
-      balsa: !!trip.summary.has_ferry, limitesVel,
+      balsa: !!trip.summary.has_ferry, limitesVel, duplicadaKm: dupKm / 1000, dnitKm: dnitKm / 1000, snvVersao: snv ? snv.versao : null, _snv: snv,
       vias: [...roads.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]),
       notes, dadosOSM: tg.ok, _tr: tr, _ids: ids, _pois: pois, _relevo: relevo, carregando: etapa === 'rapida' || !!opts.carregando
     };
@@ -509,12 +574,12 @@
     const refazer = async (fn) => { an = await Promise.all(an.map(fn)); const np = montar(an, prefs, extra, semTerra, semAlternativa); np._ctx = Object.assign({}, cx, { an }); onUpdate(np); return np; };
     const ids = [...new Set(an.flatMap(a => a._ids))];
     const tg = ids.length ? await wayTags(ids, null, 30000) : { map: new Map(), ok: true };
-    await refazer(a => E.analyze(a.trip, v, { reports, reportName: extra.reportName, tr: a._tr, tags: tg.map, tagsOk: tg.ok, carregando: !extra.rapido }).then(b => Object.assign(b, { modos: a.modos, semTerraPedido: a.semTerraPedido, _tagMap: tg.map, _tagOk: tg.ok })));
+    await refazer(a => E.analyze(a.trip, v, { reports, reportName: extra.reportName, tr: a._tr, snv: a._snv, tags: tg.map, tagsOk: tg.ok, carregando: !extra.rapido }).then(b => Object.assign(b, { modos: a.modos, semTerraPedido: a.semTerraPedido, _tagMap: tg.map, _tagOk: tg.ok })));
     if (extra.rapido) return;
     const relevos = Promise.all(an.map(a => E.relief(a.shape, a.cum).catch(() => null)));
     const poisL = []; await pool(an, 1, async (a, i) => { poisL[i] = await E.pois(a.shape, a.cum).catch(() => null); });
     const rl = await relevos; const extras = an.map((a, i) => [poisL[i], rl[i]]);
-    await refazer((a, i) => E.analyze(a.trip, v, { reports, reportName: extra.reportName, tr: a._tr, tags: a._tagMap, tagsOk: a._tagOk, pois: extras[i][0], relevo: extras[i][1], extrasFeitos: true }).then(b => Object.assign(b, { modos: a.modos, semTerraPedido: a.semTerraPedido, _tagMap: a._tagMap, _tagOk: a._tagOk })));
+    await refazer((a, i) => E.analyze(a.trip, v, { reports, reportName: extra.reportName, tr: a._tr, snv: a._snv, tags: a._tagMap, tagsOk: a._tagOk, pois: extras[i][0], relevo: extras[i][1], extrasFeitos: true }).then(b => Object.assign(b, { modos: a.modos, semTerraPedido: a.semTerraPedido, _tagMap: a._tagMap, _tagOk: a._tagOk })));
   };
 
   /* ============ endereços ============ */

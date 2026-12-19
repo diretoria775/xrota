@@ -1,0 +1,32 @@
+name: Atualizar SNV do DNIT
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Versão do SNV (ex.: 202607A). Vazio = a mais recente.'
+        required: false
+  push:
+    branches: [main]
+    paths: ['ferramentas/snv_build.py', '.github/workflows/snv.yml']
+  schedule:
+    - cron: '17 9 1 * *'
+permissions:
+  contents: write
+jobs:
+  snv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pyshp
+      - run: python ferramentas/snv_build.py
+        env:
+          SNV_VERSAO: ${{ github.event.inputs.versao }}
+      - name: Salvar no repositório
+        run: |
+          git config user.name "XROTA · SNV"
+          git config user.email "actions@users.noreply.github.com"
+          git add dados/snv
+          if git diff --cached --quiet; then echo "Sem mudanças"; else git commit -m "SNV do DNIT atualizado"; git pull --rebase; git push; fi
