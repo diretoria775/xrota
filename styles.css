@@ -176,3 +176,11 @@ body.navegando .toast{bottom:calc(var(--safe-b) + 104px)}
 .fab.txt{font-weight:900;font-size:1rem}.fab.on{background:var(--red);border-color:var(--red)}
 .rhead .carreg{display:flex;align-items:center;gap:6px;color:#fde68a;margin-top:2px}.rhead .carreg .ic{width:14px;height:14px;animation:gira 1.2s linear infinite}
 @keyframes gira{to{transform:rotate(360deg)}}
+/* navegação no estilo dos apps de mapa: faixa verde da próxima manobra, "depois" logo abaixo, tempo grande embaixo */
+.navtop{flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden;background:linear-gradient(135deg,#0f9d58,#0b7a43);border:0;box-shadow:0 14px 34px rgba(0,0,0,.55)}
+.navtop .nt-main{display:flex;align-items:center;gap:14px;padding:14px 16px}
+.navtop .mi{width:58px;height:58px;background:transparent}.navtop .mi .ic{width:52px;height:52px;stroke-width:2.8;color:#fff}
+.navtop .mt b{color:#fff;font-size:2rem}.navtop .mt span{color:#fff;font-weight:800;font-size:1.08rem}.navtop .mt small{display:block;color:rgba(255,255,255,.82);font-size:.85rem;margin-top:2px}
+.navtop .nt-dep{display:flex;align-items:center;gap:8px;padding:8px 16px;background:rgba(0,0,0,.22);color:#fff;font-size:.92rem}
+.navtop .nt-dep span{font-weight:700;opacity:.85}.navtop .nt-dep .ic{width:20px;height:20px;stroke-width:2.6}.navtop .nt-dep em{font-style:normal;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navbot .rem b{color:#22c55e;font-size:1.6rem;font-weight:900;line-height:1.1}.navbot .rem small{color:var(--sil)}

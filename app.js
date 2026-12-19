@@ -680,9 +680,11 @@
     // próxima manobra
     const prox = a.man.find(m => m.along > along + 8);
     const dist = prox ? prox.along - along : rest;
-    $('#navTop').innerHTML = `<div class="mi">${seta(prox)}</div><div class="mt"><b>${fKm(dist)}</b><span>${esc(prox ? (prox.street_names && prox.street_names[0] ? prox.instruction : prox.instruction) : 'Destino')}</span></div>`;
+    const iProx = prox ? a.man.indexOf(prox) : -1, depois = iProx >= 0 ? a.man[iProx + 1] : null;
+    const rua = prox && prox.street_names && prox.street_names[0];
+    $('#navTop').innerHTML = `<div class="nt-main"><div class="mi">${seta(prox)}</div><div class="mt"><b>${fKm(dist)}</b><span>${esc(rua || (prox ? prox.instruction : 'Destino'))}</span>${rua && prox ? `<small>${esc(prox.instruction)}</small>` : ''}</div></div>${depois && depois.along - prox.along < 2000 ? `<div class="nt-dep"><span>Depois</span>${seta(depois)}<em>${esc((depois.street_names && depois.street_names[0]) || depois.instruction)}</em></div>` : ''}`;
     const vel = Math.round(S.speed || 0);
-    $('#nRem').textContent = fKm(rest); $('#nEta').textContent = fT(restT) + ' · chegada ' + fHora(restT);
+    $('#nRem').textContent = fT(restT); $('#nEta').textContent = fKm(rest) + ' · chegada ' + fHora(restT);
     const spdB = $('#nSpd b'); if (spdB) spdB.textContent = vel;
     if (prox && !N.falados.has(prox.begin_shape_index)) {
       const vms = Math.max(S.speed / 3.6, 8);
@@ -971,7 +973,7 @@
     const h = location.hash.match(/ponto=(-?[\d.]+),(-?[\d.]+)/); if (h) S.map.once('load', () => S.map.flyTo({ center: [+h[2], +h[1]], zoom: 15 }));
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   }
-  window.XR_APP = { S, planejar };
+  window.XR_APP = { S, planejar, navTick: () => navTick() };
   boot();
 })();
 /* painel de baixo: puxe para baixo para recolher e liberar o mapa; toque ou puxe para cima para abrir */
