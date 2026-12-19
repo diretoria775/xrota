@@ -518,9 +518,23 @@
       if (!pl.opcoes.length) { renderSemRota(pl); return; }
       const seg = pl.opcoes.find(x => x.modo === 'segura') || pl.opcoes[0];
       S.sel = { a: seg.a }; renderResultados(); selecionar(seg.a);
+      const tok = ++planTok; E.enriquecer(pl, np => { if (tok === planTok && S.plano) atualizarPlano(np); }).catch(e => console.warn('enriquecer', e));
     } catch (e) { progresso(null); modal(`<h2>Não foi possível traçar a rota</h2><p>${esc(e.message)}</p><button class="btn red full" data-a="fechar">Entendi</button>`); }
   }
   function selecionar(a) { S.sel = { a }; desenharRota(a); }
+  /* os detalhes (pavimento do OpenStreetMap, limites, postos, relevo) chegam depois, sem travar a tela */
+  let planTok = 0;
+  function atualizarPlano(np) {
+    const trip = S.sel && S.sel.a && S.sel.a.trip;
+    S.plano = np;
+    if (S.nav || S.tela !== 'res') return;
+    if (!np.opcoes.length) { renderSemRota(np); return; }
+    const ans = uniqAn(np.opcoes);
+    const novo = ans.find(a => a.trip === trip) || (np.opcoes.find(x => x.modo === 'segura') || np.opcoes[0]).a;
+    const sh = $('#sheet'), mini = sh.classList.contains('mini');
+    S.sel = { a: novo }; renderResultados(); desenharRota(novo, true);
+    if (mini) setTimeout(() => sh.classList.add('mini'), 0);
+  }
   function renderSemRota(pl) {
     const r = pl.rejeitadas[0];
     modal(`<h2>Nenhuma rota segura para este veículo</h2><p>Todas as rotas encontradas passam por trecho incompatível com as medidas cadastradas:</p><ul>${(r ? r.viol : []).slice(0, 6).map(x => `<li>${esc(x.nome)}${x.limite ? ': ' + nf(x.limite, 2) + ' ' + x.un + ' (seu veículo: ' + nf(x.valor, 2) + ' ' + x.un + ')' : ''}${x.via ? ' · ' + esc(x.via) : ''}</li>`).join('')}</ul><p class="muted">O XROTA não recomenda vias que violem peso, altura, largura ou acesso do veículo.</p><button class="btn red full" data-a="fechar">Entendi</button>`);
@@ -572,7 +586,7 @@
     S.tela = 'res'; const pl = S.plano, v = veic();
     const ans = uniqAn(pl.opcoes); ans.forEach(a => { if (!a.__id) { a.__id = 'r' + (++anId); anMap.set(a.__id, a); } });
     $('#sheet').className = 'sheet res';
-    $('#sheet').innerHTML = `<div class="grab"></div><div class="rhead"><button class="ib" data-a="voltar" aria-label="Voltar">${ic('back')}</button><div><b>${esc(S.ultimoPlano.destNome)}</b><small>${esc(v.nome)} · ${ans.length} rota(s) · toque numa linha do mapa ou arraste os cartões</small></div></div>
+    $('#sheet').innerHTML = `<div class="grab"></div><div class="rhead"><button class="ib" data-a="voltar" aria-label="Voltar">${ic('back')}</button><div><b>${esc(S.ultimoPlano.destNome)}</b><small>${esc(v.nome)} · ${ans.length} rota(s) · toque numa linha do mapa ou arraste os cartões</small>${ans.some(a => a.carregando) ? `<small class="carreg">${ic('refresh')}Conferindo pavimento, limites e postos…</small>` : ''}</div></div>
       ${pl.semAlternativa || pl.rejeitadas.length ? `<div class="rchips">${pl.semAlternativa ? `<button class="chip warnc" data-a="semAltInfo">${ic('warn')}Sem alternativa sem terra</button>` : ''}${pl.rejeitadas.length ? `<button class="chip redc" data-a="verRej">${ic('block')}${pl.rejeitadas.length} rota(s) descartada(s) pelo veículo</button>` : ''}</div>` : ''}
       <div class="rcar">${ans.map(a => mini(a, v)).join('')}</div>`;
     marcarCartao();

@@ -174,3 +174,5 @@ body.navegando .toast{bottom:calc(var(--safe-b) + 104px)}
 .chip.warnc{border-color:rgba(250,204,21,.45);color:#fde68a}.chip.redc{border-color:rgba(255,42,42,.5);color:#ffb4b4}
 .tag.alternativa{background:rgba(232,121,249,.14);color:#f0abfc}
 .fab.txt{font-weight:900;font-size:1rem}.fab.on{background:var(--red);border-color:var(--red)}
+.rhead .carreg{display:flex;align-items:center;gap:6px;color:#fde68a;margin-top:2px}.rhead .carreg .ic{width:14px;height:14px;animation:gira 1.2s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}

@@ -96,7 +96,12 @@
     } finally { clearTimeout(tm); }
   }
   E.valhalla = (ep, body, ms) => post(C().VALHALLA_URL.replace(/\/$/, '') + '/' + ep, JSON.stringify(body), 'text/plain;charset=UTF-8', ms);
-  E.overpass = (q, ms) => post(C().OVERPASS_URL, 'data=' + encodeURIComponent(q), 'application/x-www-form-urlencoded;charset=UTF-8', ms || 120000);
+  /* tenta o servidor principal e, se ele falhar ou demorar, os reservas */
+  E.overpass = async (q, ms) => {
+    const urls = [C().OVERPASS_URL].concat(C().OVERPASS_RESERVAS || []).filter(Boolean); let err;
+    for (const u of urls) { try { return await post(u, 'data=' + encodeURIComponent(q), 'application/x-www-form-urlencoded;charset=UTF-8', ms || 60000); } catch (e) { err = e; } }
+    throw err;
+  };
   async function pool(items, n, fn) { let k = 0; const run = async () => { while (k < items.length) { const i = k++; await fn(items[i], i); } }; await Promise.all(Array.from({ length: Math.min(n, items.length) }, run)); }
 
   /* ============ veículos ============ */
@@ -143,7 +148,7 @@
     const loc0 = { lat: o[0], lon: o[1], type: 'break' };
     if (o[2] != null) { loc0.heading = Math.round(o[2]); loc0.heading_tolerance = 60; }
     const body = { locations: [loc0, { lat: d[0], lon: d[1], type: 'break' }], costing: c.type, costing_options: c.options, units: 'kilometers', language: 'pt-BR', directions_type: 'instructions', alternates: alternates || 0 };
-    const j = await E.valhalla('route', body, 60000);
+    const j = await E.valhalla('route', body, 30000);
     return [j.trip].concat((j.alternates || []).map(a => a.trip)).map(t => ({ trip: t, modo, semTerra: !!semTerra }));
   };
 
@@ -168,8 +173,8 @@
       const pts = shape.slice(a, b + 1);
       const body = { encoded_polyline: E.encode(pts), costing: c.type, costing_options: c.options, shape_match: 'edge_walk', filters: { attributes: ATTR, action: 'include' } };
       let j = null;
-      try { j = await E.valhalla('trace_attributes', body, 90000); }
-      catch (e1) { try { body.shape_match = 'map_snap'; j = await E.valhalla('trace_attributes', body, 90000); } catch (e2) { falhas++; } }
+      try { j = await E.valhalla('trace_attributes', body, 30000); }
+      catch (e1) { try { body.shape_match = 'map_snap'; j = await E.valhalla('trace_attributes', body, 30000); } catch (e2) { falhas++; } }
       if (j && j.edges && j.shape) {
         const rs = E.decode(j.shape); let hint = a;
         for (const ed of j.edges) {
@@ -185,12 +190,12 @@
     return { edges: out, falhas, partes: chunks.length };
   }
 
-  async function wayTags(ids, onStep) {
+  async function wayTags(ids, onStep, ms) {
     const map = new Map(); let ok = true; const parts = [];
     for (let i = 0; i < ids.length; i += 400) parts.push(ids.slice(i, i + 400));
     let done = 0;
     await pool(parts, 2, async part => {
-      try { const j = await E.overpass(`[out:json][timeout:90];way(id:${part.join(',')});out tags;`); (j.elements || []).forEach(el => map.set(el.id, el.tags || {})); }
+      try { const j = await E.overpass(`[out:json][timeout:25];way(id:${part.join(',')});out tags;`, ms || 30000); (j.elements || []).forEach(el => map.set(el.id, el.tags || {})); }
       catch (e) { ok = false; }
       if (onStep) onStep(++done / parts.length);
     });
@@ -336,19 +341,25 @@
     const notes = [];
 
     P('Lendo cada trecho da estrada', 0.05);
-    let tr = { edges: [], falhas: 1, partes: 1 };
-    try { tr = await traceEdges(shape, cum, v, f => P('Lendo cada trecho da estrada', 0.05 + f * 0.35)); } catch (e) { /* segue sem trechos */ }
+    let tr = opts.tr || { edges: [], falhas: 1, partes: 1 };
+    if (!opts.tr) { try { tr = await traceEdges(shape, cum, v, f => P('Lendo cada trecho da estrada', 0.05 + f * 0.8)); } catch (e) { /* segue sem trechos */ } }
     if (tr.falhas) notes.push('Parte do trajeto não pôde ser lida pelo servidor de rotas: esse pedaço aparece como "sem dados".');
 
     P('Conferindo pavimento e restrições no OpenStreetMap', 0.45);
     const ids = [...new Set(tr.edges.map(e => e.way).filter(Boolean))];
-    const extrasP = opts.rapido ? Promise.resolve([null, null]) : Promise.all([E.pois(shape, cum).catch(() => null), E.relief(shape, cum).catch(() => null)]);
-    const tg = await wayTags(ids, f => P('Conferindo pavimento e restrições no OpenStreetMap', 0.45 + f * 0.35));
-    if (!tg.ok) notes.push('O OpenStreetMap não respondeu para todos os trechos: parte do pavimento ficou "sem dados".');
-    P('Procurando postos, pedágios, relevo e curvas', 0.85);
-    const [pois, relevo] = await extrasP;
-    if (!opts.rapido && !pois) notes.push('Postos, pedágios e pontos de parada não puderam ser consultados agora.');
-    if (!opts.rapido && !relevo) notes.push('Relevo (subidas e descidas) indisponível agora.');
+    const etapa = opts.etapa || 'completa'; // 'rapida': só o motor de rotas; 'completa': tudo
+    let tg, pois = opts.pois || null, relevo = opts.relevo || null;
+    if (opts.tags) tg = { map: opts.tags, ok: opts.tagsOk !== false };
+    else if (etapa === 'rapida') tg = { map: new Map(), ok: false };
+    else {
+      const extrasP = opts.rapido ? Promise.resolve([null, null]) : Promise.all([E.pois(shape, cum).catch(() => null), E.relief(shape, cum).catch(() => null)]);
+      tg = await wayTags(ids, f => P('Conferindo pavimento e restrições no OpenStreetMap', 0.45 + f * 0.35));
+      P('Procurando postos, pedágios, relevo e curvas', 0.85);
+      [pois, relevo] = await extrasP;
+    }
+    if (etapa !== 'rapida' && !tg.ok) notes.push('O OpenStreetMap não respondeu para todos os trechos: parte do pavimento ficou "sem dados".');
+    if (etapa !== 'rapida' && !opts.rapido && !pois && opts.extrasFeitos) notes.push('Postos, pedágios e pontos de parada não puderam ser consultados agora.');
+    if (etapa !== 'rapida' && !opts.rapido && !relevo && opts.extrasFeitos) notes.push('Relevo (subidas e descidas) indisponível agora.');
 
     const km = { asfalto: 0, pavimentada: 0, terra: 0, critico: 0, nv: 0 };
     let nvVicinal = 0, terraVicinal = 0, vicinal = 0, pedagioTrechos = 0, prevToll = false;
@@ -426,7 +437,7 @@
       pedagio: { tem: !!trip.summary.has_toll || pedagioTrechos > 0, pracas: (pois || []).filter(x => x.tipo === 'pedagio').length, consultado: !!pois },
       balsa: !!trip.summary.has_ferry, limitesVel,
       vias: [...roads.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]),
-      notes, dadosOSM: tg.ok
+      notes, dadosOSM: tg.ok, _tr: tr, _ids: ids, _pois: pois, _relevo: relevo, carregando: etapa === 'rapida' || !!opts.carregando
     };
   };
   function bbox(shape, pad) { let a = 90, b = 180, c = -90, d = -180; for (const p of shape) { if (p[0] < a) a = p[0]; if (p[0] > c) c = p[0]; if (p[1] < b) b = p[1]; if (p[1] > d) d = p[1]; } return [a - pad, b - pad, c + pad, d + pad]; }
@@ -461,11 +472,18 @@
     if (!cands.length) { const e = new Error(E.erroAmigavel(erros[0])); e.code = erros[0] && erros[0].code; throw e; }
     const uniq = [];
     for (const c of cands) { const s = c.trip.summary; const u = uniq.find(x => Math.abs(x.trip.summary.length - s.length) < 0.2 && Math.abs(x.trip.summary.time - s.time) < 45); if (u) { u.modos.add(c.modo); continue; } c.modos = new Set([c.modo]); uniq.push(c); }
-    const lista = uniq.slice(0, 4); const an = [];
-    for (let i = 0; i < lista.length; i++) {
-      const a = await E.analyze(lista[i].trip, v, { reports, rapido: extra.rapido, reportName: extra.reportName }, (t, f) => P(`Rota ${i + 1} de ${lista.length}: ${t}`, (i + f) / lista.length));
-      a.modos = lista[i].modos; a.semTerraPedido = lista[i].semTerra; an.push(a);
-    }
+    const lista = uniq.slice(0, 4);
+    P('Lendo o pavimento das rotas', 0.3);
+    let feitas = 0;
+    const an = await Promise.all(lista.map(async c => {
+      const a = await E.analyze(c.trip, v, { reports, rapido: extra.rapido, reportName: extra.reportName, etapa: 'rapida' });
+      a.modos = c.modos; a.semTerraPedido = c.semTerra; P('Lendo o pavimento das rotas', 0.3 + 0.7 * (++feitas / lista.length)); return a;
+    }));
+    const pl = montar(an, prefs, extra, semTerra, semAlternativa);
+    pl._ctx = { v, prefs, reports, extra, semTerra, semAlternativa, an };
+    return pl;
+  };
+  function montar(an, prefs, extra, semTerra, semAlternativa) {
     const okRotas = an.filter(a => !a.viol.length);
     const rejeitadas = an.filter(a => a.viol.length);
     const pick = (fn) => okRotas.slice().sort(fn)[0] || null;
@@ -478,6 +496,20 @@
     if (!extra.so) okRotas.filter(a => !out.some(o => o.a === a)).sort((x, y) => x.time - y.time).slice(0, 2).forEach(a => add(a, 'alternativa'));
     const terraTodas = okRotas.length && okRotas.every(a => a.km.terra + a.km.critico > 0.05);
     return { opcoes: out, rejeitadas, semAlternativa: semAlternativa || (semTerra && terraTodas), prefs };
+  }
+  /* segunda etapa, sem travar a tela: pavimento e limites do OpenStreetMap, depois postos e relevo */
+  E.enriquecer = async function (pl, onUpdate) {
+    const cx = pl._ctx; if (!cx) return;
+    const { v, prefs, reports, extra, semTerra, semAlternativa } = cx; let an = cx.an;
+    const refazer = async (fn) => { an = await Promise.all(an.map(fn)); const np = montar(an, prefs, extra, semTerra, semAlternativa); np._ctx = Object.assign({}, cx, { an }); onUpdate(np); return np; };
+    const ids = [...new Set(an.flatMap(a => a._ids))];
+    const tg = ids.length ? await wayTags(ids, null, 30000) : { map: new Map(), ok: true };
+    await refazer(a => E.analyze(a.trip, v, { reports, reportName: extra.reportName, tr: a._tr, tags: tg.map, tagsOk: tg.ok, carregando: !extra.rapido }).then(b => Object.assign(b, { modos: a.modos, semTerraPedido: a.semTerraPedido, _tagMap: tg.map, _tagOk: tg.ok })));
+    if (extra.rapido) return;
+    const relevos = Promise.all(an.map(a => E.relief(a.shape, a.cum).catch(() => null)));
+    const poisL = []; await pool(an, 1, async (a, i) => { poisL[i] = await E.pois(a.shape, a.cum).catch(() => null); });
+    const rl = await relevos; const extras = an.map((a, i) => [poisL[i], rl[i]]);
+    await refazer((a, i) => E.analyze(a.trip, v, { reports, reportName: extra.reportName, tr: a._tr, tags: a._tagMap, tagsOk: a._tagOk, pois: extras[i][0], relevo: extras[i][1], extrasFeitos: true }).then(b => Object.assign(b, { modos: a.modos, semTerraPedido: a.semTerraPedido, _tagMap: a._tagMap, _tagOk: a._tagOk })));
   };
 
   /* ============ endereços ============ */

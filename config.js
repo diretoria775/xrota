@@ -16,6 +16,7 @@ window.XR_CONFIG = {
 
   // Dados do OpenStreetMap (pavimento, restrições, postos, pedágios)
   OVERPASS_URL: 'https://overpass-api.de/api/interpreter',
+  OVERPASS_RESERVAS: ['https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'],
 
   // Busca de endereços
   NOMINATIM_URL: 'https://nominatim.openstreetmap.org',
