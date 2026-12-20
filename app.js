@@ -42,6 +42,7 @@
     bridge: '<path d="M2 16h20M4 16v4M20 16v4M2 10c4 0 6 3 10 3s6-3 10-3M8 12.5V16M16 12.5V16"/>', curve: '<path d="M5 20c0-8 3-11 7-11s7-3 7-6"/><path d="M16 3h3v3"/>',
     up: '<path d="M3 19L21 7M21 7h-6M21 7v6"/>', down: '<path d="M3 7l18 12M21 19h-6M21 19v-6"/>', road: '<path d="M8 3L4 21M16 3l4 18M12 5v3M12 11v3M12 17v3"/>',
     block: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', crash: '<path d="M12 2l2 6 6-2-3 5 5 3-6 1 1 6-5-4-5 4 1-6-6-1 5-3-3-5 6 2z"/>',
+    radar: '<circle cx="12" cy="13" r="3.2"/><path d="M5 6.5h14v13H5zM8 3.5h8M9 6.5V3.5M15 6.5V3.5"/><circle cx="17" cy="9" r=".6"/>',
     cone: '<path d="M10 4h4l4.5 15h-13zM8 11h8M6.5 15.5h11M3 21h18"/>', shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
     water: '<path d="M2 15c2 0 2-1.5 4-1.5S8 15 10 15s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M2 19c2 0 2-1.5 4-1.5S8 19 10 19s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M12 3s-4 4.5-4 7a4 4 0 0 0 8 0c0-2.5-4-7-4-7z"/>',
     mud: '<path d="M3 18c3-3 5 1 8-2s5 1 10-3M6 13.5l1 1M11 11l1.5 1M16 9.5l1 1"/><circle cx="7" cy="7" r="2.5"/>', hole: '<ellipse cx="12" cy="14" rx="8" ry="4"/><path d="M8 13.5c1.5 1 6.5 1 8 0"/>',
@@ -70,6 +71,8 @@
     ponte: { n: 'Ponte danificada', h: 720, i: 'bridge', c: '#ff2a2a' },
     obra: { n: 'Obra na pista', h: 360, i: 'cone', c: '#f97316' },
     fiscalizacao: { n: 'Fiscalização', h: 4, i: 'shield', c: '#60a5fa' },
+    radar: { n: 'Radar fixo', h: 8760, i: 'radar', c: '#f43f5e' },
+    radar_movel: { n: 'Radar móvel', h: 3, i: 'radar', c: '#fb7185' },
     transito: { n: 'Trânsito intenso', h: 2, i: 'jam', c: '#e879f9' },
     alagamento: { n: 'Alagamento', h: 24, i: 'water', c: '#38bdf8' }
   };
@@ -77,7 +80,7 @@
     peso: ['scale', 'Limite de peso'], eixo: ['scale', 'Limite por eixo'], altura: ['warn', 'Altura máxima'], largura: ['warn', 'Largura máxima'], comprimento: ['warn', 'Comprimento máximo'],
     proibido: ['block', 'Proibido para pesados'], restricao: ['warn', 'Restrição de circulação'], ponte: ['bridge', 'Ponte'], ponte_estreita: ['bridge', 'Ponte estreita'], curva: ['curve', 'Curva fechada'],
     subida: ['up', 'Subida íngreme'], descida: ['down', 'Descida perigosa'], buraco: ['hole', 'Buracos'], terra: ['road', 'Sem pavimentação'], critico: ['warn', 'Trecho crítico'], balsa: ['ferry', 'Balsa'],
-    pedagio: ['toll', 'Pedágio'], pesagem: ['scale', 'Pesagem'], fiscalizacao: ['shield', 'Fiscalização'], perigo: ['warn', 'Perigo']
+    pedagio: ['toll', 'Pedágio'], pesagem: ['scale', 'Pesagem'], fiscalizacao: ['shield', 'Fiscalização'], perigo: ['warn', 'Perigo'], radar: ['radar', 'Radar']
   };
   const alIcon = t => t.startsWith('rep_') ? (RT[t.slice(4)] || {}).i || 'warn' : (AL[t] || ['warn'])[0];
   const catIcon = t => { const g = (E.CATEGORIAS[t] || {}).g; return g === 'Motos' ? 'moto' : t === 'onibus' ? 'bus' : g === 'Veículos especiais' ? 'tractor' : g === 'Veículos pesados' ? 'truck' : 'car'; };
@@ -646,6 +649,7 @@
       <div class="kms">${['asfalto', 'pavimentada', 'terra', 'critico', 'nv'].filter(c => k[c] >= .05).map(c => `<span><i style="background:${COR[c]}"></i>${PAVC[c]} ${fKmK(k[c])}</span>`).join('')}</div>
       ${ver}
       <dl class="rkv">
+        <div><dt>${ic('radar')}Radares</dt><dd>${a.radares ? a.radares + ' radar(es) conhecido(s) na rota' : a.radaresConsultado ? 'Nenhum radar conhecido' : 'Consultando…'}</dd></div>
         <div><dt>${ic('toll')}Pedágio</dt><dd>${a.pedagio.tem ? (a.pedagio.pracas ? a.pedagio.pracas + ' praça(s) no mapa' : 'Tem trecho pedagiado') + ' · valor não informado' : a.pedagio.consultado ? 'Nenhum pedágio conhecido' : 'Não consultado'}</dd></div>
         <div><dt>${ic('fuel')}Consumo</dt><dd>${cons ? `≈ ${nf(cons.litros, 0)} L de ${cons.comb}${cons.custo ? ' · ' + brl(cons.custo) : ''}` : 'Informe o consumo do veículo'}</dd></div>
         <div><dt>${ic('park')}Paradas</dt><dd>${nPostos} posto(s) · ${nRest} restaurante(s)${nPar ? ' · ' + nPar + ' área(s) de descanso' : ''}</dd></div>
@@ -767,8 +771,16 @@
       const d = al.along - along; mostrarAlerta(al, d);
       say('Atenção: ' + falaAlerta(al) + (d > 120 ? ' em ' + fKm(Math.round(d / 50) * 50).replace(' m', ' metros').replace(' km', ' quilômetros') : ''));
     }
+    // radar perto e acima da velocidade: avisa de novo
+    for (const al of a.alerts) {
+      if (al.tipo !== 'radar' || !al.vel) continue; const d = al.along - along; if (d < 0) continue; if (d > 300) break;
+      const key = 'rv' + al.along; if (N.avisados.has(key)) continue;
+      if ((S.speed || 0) > al.vel + (S.prefs.tolVel || 0)) { N.avisados.add(key); say('Reduza. Radar de ' + al.vel + ' à frente.'); }
+    }
     // velocidade
     let limV = null; const lv = a.limitesVel; if (lv && lv.length) { const x = lv.find(z => along >= z.a && along <= z.b); if (x) limV = x.v; }
+    const radar = a.alerts.find(z => z.tipo === 'radar' && z.vel && z.along >= along - 20 && z.along - along <= 700);
+    if (radar && (!limV || radar.vel < limV)) limV = radar.vel;
     const v = veic(); if (v && v.velMax && (!limV || v.velMax < limV)) limV = v.velMax;
     const ln = $('#nLim'); if (ln) { ln.hidden = !limV; if (limV) ln.textContent = limV; }
     const acima = limV && vel > limV + (S.prefs.tolVel || 0);
@@ -779,8 +791,8 @@
     if (rest < 40 && !N.chegou) { N.chegou = true; say('Você chegou ao destino.'); toast('Você chegou ao destino', 5000); setTimeout(() => encerrarNav(true), 4000); }
     if (S.follow) navCamera();
   }
-  const alcance = al => al.tipo === 'curva' ? 500 : al.tipo === 'pedagio' || al.tipo === 'fiscalizacao' || al.tipo === 'pesagem' ? 1500 : S.prefs.distAlerta;
-  const falaAlerta = al => al.tipo.startsWith('rep_') ? ((RT[al.tipo.slice(4)] || {}).n || 'ocorrência') + ' informado por motoristas' : (AL[al.tipo] || ['', 'alerta'])[1];
+  const alcance = al => al.tipo === 'radar' || al.tipo === 'rep_radar' || al.tipo === 'rep_radar_movel' ? 700 : al.tipo === 'curva' ? 500 : al.tipo === 'pedagio' || al.tipo === 'fiscalizacao' || al.tipo === 'pesagem' ? 1500 : S.prefs.distAlerta;
+  const falaAlerta = al => al.tipo === 'radar' ? 'radar' + (al.vel ? ', velocidade máxima ' + al.vel : '') : al.tipo === 'rep_radar_movel' ? 'radar móvel informado por motoristas' : al.tipo === 'rep_radar' ? 'radar informado por motoristas' : al.tipo.startsWith('rep_') ? ((RT[al.tipo.slice(4)] || {}).n || 'ocorrência') + ' informado por motoristas' : (AL[al.tipo] || ['', 'alerta'])[1];
   function mostrarAlerta(al, d) {
     const el = $('#navAlert'); el.hidden = false; el.className = 'navalert ' + (al.sev || '');
     el.innerHTML = `${ic(alIcon(al.tipo))}<span><b>${fKm(d)}</b>${esc(al.txt)}</span>${al.rid ? `<button class="chip" data-a="votar" data-id="${al.rid}" data-v="1">Ainda está lá</button><button class="chip" data-a="votar" data-id="${al.rid}" data-v="-1">Não está mais</button>` : ''}`;
