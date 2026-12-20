@@ -108,7 +108,8 @@ def main():
             for i, c in enumerate(low):
                 if re.search(p, c): return campos[i]
         return None
-    c_sit = acha(r'superf', r'situa', r'sg_tipo_tr', r'tipo_tr')
+    c_sit = acha(r'^sg_legenda$', r'^ds_sup_fed$', r'superf', r'situa')
+    c_est = acha(r'^sup_est_co$')  # situação da estadual coincidente (quando a BR é só planejada)
     c_br = acha(r'^vl_br$', r'^br$', r'rodovia', r'vl_br')
     c_uf = acha(r'^sg_uf$', r'^uf$', r'sg_uf')
     print('situação:', c_sit, '| BR:', c_br, '| UF:', c_uf)
@@ -117,7 +118,10 @@ def main():
         rec = sr.record.as_dict(); shp_ = sr.shape
         if not shp_.points: continue
         bruto = rec.get(c_sit, '') if c_sit else ''
-        sit = situacao(bruto); brutos[str(bruto)] += 1; cont[sit] += 1
+        sit = situacao(bruto); brutos[str(bruto)] += 1
+        if sit in ('PLA', 'OUT') and c_est and rec.get(c_est):
+            sit = situacao(rec.get(c_est))
+        cont[sit] += 1
         if sit in ('PLA', 'OUT'): continue
         br = str(rec.get(c_br, '') or '').strip(); uf = str(rec.get(c_uf, '') or '').strip()
         partes = list(shp_.parts) + [len(shp_.points)]
