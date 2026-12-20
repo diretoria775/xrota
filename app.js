@@ -563,7 +563,9 @@
     const ans = uniqAn(np.opcoes);
     const novo = ans.find(a => a.trip === trip) || (np.opcoes.find(x => x.modo === 'segura') || np.opcoes[0]).a;
     const sh = $('#sheet'), mini = sh.classList.contains('mini');
-    S.sel = { a: novo }; renderResultados(); desenharRota(novo, true);
+    const car = $('.rcar'), x = car ? car.scrollLeft : 0;
+    S.sel = { a: novo }; renderResultados(true); desenharRota(novo, true);
+    const car2 = $('.rcar'); if (car2) car2.scrollLeft = x;
     if (mini) setTimeout(() => sh.classList.add('mini'), 0);
   }
   function renderSemRota(pl) {
@@ -614,14 +616,15 @@
     </article>`;
   }
   let anId = 0; const anMap = new Map();
-  function renderResultados() {
+  function renderResultados(semRolar) {
     S.tela = 'res'; const pl = S.plano, v = veic();
-    const ans = uniqAn(pl.opcoes); ans.forEach(a => { if (!a.__id) { a.__id = 'r' + (++anId); anMap.set(a.__id, a); } });
+    const ans = uniqAn(pl.opcoes); ans.forEach(a => { if (!a.__id) { a.__id = 'r' + (++anId); anMap.set(a.__id, a); } if (a.trip.__ord == null) a.trip.__ord = ++ordTrip; });
+    ans.sort((x, y) => x.trip.__ord - y.trip.__ord); /* ordem fixa: os cartões não trocam de lugar quando chegam detalhes novos */
     $('#sheet').className = 'sheet res';
     $('#sheet').innerHTML = `<div class="grab"></div><div class="rhead"><button class="ib" data-a="voltar" aria-label="Voltar">${ic('back')}</button><div><b>${esc(S.ultimoPlano.destNome)}</b><small>${esc(v.nome)} · ${ans.length} rota(s) · toque numa linha do mapa ou arraste os cartões</small>${ans.some(a => a.carregando) ? `<small class="carreg">${ic('refresh')}Conferindo pavimento, limites e postos…</small>` : ''}</div></div>
       ${pl.semAlternativa || pl.rejeitadas.length ? `<div class="rchips">${pl.semAlternativa ? `<button class="chip warnc" data-a="semAltInfo">${ic('warn')}Sem alternativa sem terra</button>` : ''}${pl.rejeitadas.length ? `<button class="chip redc" data-a="verRej">${ic('block')}${pl.rejeitadas.length} rota(s) descartada(s) pelo veículo</button>` : ''}</div>` : ''}
       <div class="rcar">${ans.map(a => mini(a, v)).join('')}</div>`;
-    marcarCartao();
+    marcarCartao(semRolar);
   }
   function mini(a, v) {
     const k = a.km, modos = S.plano.opcoes.filter(o => o.a === a).map(o => o.modo);
@@ -633,9 +636,11 @@
       <div class="cbar">${barra}</div><div class="info">${info.map(x => `<span>${x}</span>`).join('')}</div>
       <div class="acts"><button class="btn ghost" data-a="det" data-id="${a.__id}">Detalhes</button><button class="btn red" data-a="iniciar" data-id="${a.__id}">Iniciar</button></div></article>`;
   }
-  function marcarCartao() {
+  let ordTrip = 0;
+  function marcarCartao(semRolar) {
     document.querySelectorAll('.rmini').forEach(c => c.classList.toggle('on', S.sel && c.dataset.id === S.sel.a.__id));
     (S.markers.bub || []).forEach((m, i) => m.getElement().classList.toggle('on', S.plano && uniqAn(S.plano.opcoes)[i] === (S.sel && S.sel.a)));
+    if (semRolar) return;
     const el = S.sel && document.querySelector(`.rmini[data-id="${S.sel.a.__id}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
   function verRej() { const r = S.plano.rejeitadas[0]; modal(`<h2>Rota descartada</h2><p>Esta rota não foi oferecida porque passa por trecho incompatível com ${esc(veic().nome)}:</p><ul>${r.viol.slice(0, 8).map(x => `<li>${esc(x.nome)}${x.limite ? ': ' + nf(x.limite, 2) + ' ' + x.un + ' (seu veículo: ' + nf(x.valor, 2) + ' ' + x.un + ')' : ''}${x.via ? ' · ' + esc(x.via) : ''}</li>`).join('')}</ul><p class="muted">O XROTA não recomenda vias que violem peso, altura, largura ou acesso do veículo.</p><button class="btn red full" data-a="fechar">Entendi</button>`); }
