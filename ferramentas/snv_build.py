@@ -17,29 +17,31 @@ TOL = 0.0002  # ~22 m
 def candidatos():
     v = os.environ.get('SNV_VERSAO')
     if v: return [v]
+    # versões do DNIT têm o formato AAAAMMA; testa da mais nova para a mais antiga (18 meses)
     hoje = datetime.date.today(); out = []
-    for k in range(0, 30):
+    for k in range(0, 18):
         m = hoje.month - k; a = hoje.year
         while m <= 0: m += 12; a -= 1
-        for suf in 'ABC':
-            out.append(f'{a}{m:02d}{suf}')
+        out.append(f'{a}{m:02d}A')
     return out
 
 
 def baixar():
     for ver in candidatos():
         url = BASE.format(ver)
-        for tent in range(3):
+        for tent in range(2):
             try:
                 req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 XROTA'})
-                with urllib.request.urlopen(req, timeout=300) as r:
-                    dados = r.read()
-                if dados[:2] == b'PK' and len(dados) > 5_000_000:
-                    print('SNV encontrado:', ver, len(dados), 'bytes'); return ver, dados
-                break  # resposta sem zip: versão não existe
+                with urllib.request.urlopen(req, timeout=45) as r:
+                    ini = r.read(4)
+                    if ini[:2] != b'PK': print('sem arquivo:', ver); break
+                    dados = ini + r.read()
+                if len(dados) > 5_000_000:
+                    print('SNV encontrado:', ver, len(dados), 'bytes', flush=True); return ver, dados
+                print('arquivo pequeno demais:', ver, len(dados)); break
             except Exception as e:
-                print('falha', ver, tent, e)
-                if 'HTTP Error 404' in str(e): break
+                print('falha', ver, tent, e, flush=True)
+                if 'HTTP Error 4' in str(e): break
     sys.exit('Não foi possível baixar o SNV')
 
 
