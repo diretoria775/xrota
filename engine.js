@@ -166,7 +166,7 @@
   const ATTR = ['edge.way_id', 'edge.surface', 'edge.road_class', 'edge.use', 'edge.unpaved', 'edge.bridge', 'edge.tunnel', 'edge.toll', 'edge.names', 'edge.speed', 'edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'];
   async function traceEdges(shape, cum, v, onStep) {
     const chunks = []; let s = 0;
-    while (s < shape.length - 1) { let e = s + 1; while (e < shape.length - 1 && cum[e] - cum[s] < 120000 && e - s < 10000) e++; chunks.push([s, e]); s = e; }
+    while (s < shape.length - 1) { let e = s + 1; while (e < shape.length - 1 && cum[e] - cum[s] < 190000 && e - s < 10000) e++; chunks.push([s, e]); s = e; }
     const out = []; let done = 0; let falhas = 0;
     const c = E.costing(v, 'rapida', false);
     await pool(chunks, 2, async ([a, b]) => {
@@ -386,6 +386,19 @@
     return { sit, br };
   }
 
+  /* primeira olhada, instantânea: só o traçado da rota + o DNIT (que está dentro do app), sem consultar servidores */
+  function trechosSNV(shape, cum, total, snv, man) {
+    const out = []; const passo = Math.max(500, Math.min(2000, total / 400));
+    const rua = al => { let n = ''; for (const m of man) { if (m.along > al) break; if (m.street_names && m.street_names[0]) n = m.street_names[0]; } return n; };
+    for (let a = 0; a < total; a += passo) {
+      const b = Math.min(total, a + passo); const r = snv ? snv(E.pointAt(shape, cum, (a + b) / 2)) : null;
+      const ed = { a, b, way: null, surface: '', rc: r ? 'trunk' : 'desconhecida', use: 'road', unpaved: false, bridge: false, tunnel: false, toll: false, names: r && r.br ? ['BR-' + r.br.replace(/^0+/, '')] : [rua(a)].filter(Boolean), speed: null, limite: null };
+      const u = out[out.length - 1];
+      if (u && u.rc === ed.rc && (u.names[0] || '') === (ed.names[0] || '') && u.b - u.a < 20000) u.b = b; else out.push(ed);
+    }
+    return { edges: out, falhas: 0, partes: 0, sintetico: true };
+  }
+
   /* ============ análise completa de uma rota ============ */
   E.analyze = async function (trip, v, opts, progress) {
     opts = opts || {}; const P = (t, f) => progress && progress(t, f);
@@ -397,8 +410,9 @@
 
     P('Lendo cada trecho da estrada', 0.05);
     let tr = opts.tr || { edges: [], falhas: 1, partes: 1 };
-    if (!opts.tr) { try { tr = await traceEdges(shape, cum, v, f => P('Lendo cada trecho da estrada', 0.05 + f * 0.8)); } catch (e) { /* segue sem trechos */ } }
-    if (tr.falhas) notes.push('Parte do trajeto não pôde ser lida pelo servidor de rotas: esse pedaço aparece como "sem dados".');
+    if (!opts.tr && opts.semTrace) tr = trechosSNV(shape, cum, total, snv, man);
+    else if (!opts.tr) { try { tr = await traceEdges(shape, cum, v, f => P('Lendo cada trecho da estrada', 0.05 + f * 0.8)); } catch (e) { /* segue sem trechos */ } }
+    if (tr.falhas && !tr.sintetico) notes.push('Parte do trajeto não pôde ser lida pelo servidor de rotas: esse pedaço aparece como "sem dados".');
 
     P('Conferindo pavimento e restrições no OpenStreetMap', 0.45);
     const ids = [...new Set(tr.edges.map(e => e.way).filter(Boolean))];
@@ -543,7 +557,7 @@
     P('Lendo o pavimento das rotas', 0.3);
     let feitas = 0;
     const an = await Promise.all(lista.map(async c => {
-      const a = await E.analyze(c.trip, v, { reports, rapido: extra.rapido, reportName: extra.reportName, etapa: 'rapida' });
+      const a = await E.analyze(c.trip, v, { reports, rapido: extra.rapido, reportName: extra.reportName, etapa: 'rapida', semTrace: true });
       a.modos = c.modos; a.semTerraPedido = c.semTerra; P('Lendo o pavimento das rotas', 0.3 + 0.7 * (++feitas / lista.length)); return a;
     }));
     const pl = montar(an, prefs, extra, semTerra, semAlternativa);
@@ -572,6 +586,10 @@
     const cx = pl._ctx; if (!cx) return;
     const { v, prefs, reports, extra, semTerra, semAlternativa } = cx; let an = cx.an;
     const refazer = async (fn) => { an = await Promise.all(an.map(fn)); const np = montar(an, prefs, extra, semTerra, semAlternativa); np._ctx = Object.assign({}, cx, { an }); onUpdate(np); return np; };
+    /* 1) leitura trecho a trecho no motor de rotas (pavimento das vias que não são BR), rota por rota */
+    const trs = []; await pool(an, 2, async (a, i) => { trs[i] = await traceEdges(a.shape, a.cum, v).catch(() => null); });
+    await refazer((a, i) => E.analyze(a.trip, v, { reports, reportName: extra.reportName, tr: trs[i] || a._tr, snv: a._snv, tags: new Map(), tagsOk: false, carregando: true }).then(b => Object.assign(b, { modos: a.modos, semTerraPedido: a.semTerraPedido })));
+    /* 2) pavimento e limites no OpenStreetMap */
     const ids = [...new Set(an.flatMap(a => a._ids))];
     const tg = ids.length ? await wayTags(ids, null, 30000) : { map: new Map(), ok: true };
     await refazer(a => E.analyze(a.trip, v, { reports, reportName: extra.reportName, tr: a._tr, snv: a._snv, tags: tg.map, tagsOk: tg.ok, carregando: !extra.rapido }).then(b => Object.assign(b, { modos: a.modos, semTerraPedido: a.semTerraPedido, _tagMap: tg.map, _tagOk: tg.ok })));
