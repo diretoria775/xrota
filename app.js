@@ -224,40 +224,63 @@
   }
   function rgb2hsl(r, g, b, a) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, s = 0; const l = (mx + mn) / 2; if (mx !== mn) { const d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; } return { h, s, l, a }; }
   const hsl = c => `hsla(${Math.round(c.h)},${Math.round(c.s * 100)}%,${Math.round(c.l * 100)}%,${+c.a.toFixed(2)})`;
+  /* tema escuro "realista": cores por tipo de área (mata, água, cidade, estrada), em tons suaves de azul-grafite */
+  const NOITE = { fundo: '#202a3a', agua: '#163a5e', mata: '#1f3b30', campo: '#243633', cidade: '#28324a', industria: '#2a3142', predio: '#323d52', via: '#46526b', viaMaior: '#5a6782', rodovia: '#7d879f', casca: '#141b27', texto: '#c4cddb', textoFraco: '#919cb0', halo: '#141b27', limite: '#56627b' };
   function noturno(st) {
-    const tr = (v, fn) => { if (typeof v === 'string') { const c = parseCor(v); return c ? hsl(fn(c)) : v; } if (Array.isArray(v)) return v.map(x => tr(x, fn)); if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = tr(v[k], fn); return o; } return v; };
-    const fill = c => ({ h: c.h, s: c.s * .18, l: .06 + c.l * .09, a: c.a });
-    const water = c => ({ h: 212, s: .35, l: .11, a: c.a });
-    const line = c => ({ h: c.h, s: c.s * .55, l: .17 + c.l * .27, a: c.a });
-    const text = c => ({ h: c.h, s: c.s * .3, l: Math.min(.92, .88 - c.l * .25), a: c.a });
-    const halo = c => ({ h: 0, s: 0, l: .05, a: c.a });
+    const tr = (v, fn) => { if (typeof v === 'string') { const c = parseCor(v); return c ? fn(c) : v; } if (Array.isArray(v)) return v.map(x => tr(x, fn)); if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = tr(v[k], fn); return o; } return v; };
+    const fixa = cor => c => { const d = parseCor(cor); return hsl({ h: d.h, s: d.s, l: d.l, a: c.a }); };
+    const fillGen = c => hsl({ h: 220, s: .16 + c.s * .06, l: .12 + c.l * .06, a: c.a });
+    const corArea = id => /water|ocean|river|lake|reservoir|bay/.test(id) ? NOITE.agua : /wood|forest|park|nature|wetland|scrub|grass|meadow|garden|cemetery|golf|pitch|farmland|landcover/.test(id) ? (/wood|forest|nature|wetland|scrub/.test(id) ? NOITE.mata : NOITE.campo)
+      : /industrial|commercial|retail|railway|military|construction/.test(id) ? NOITE.industria : /building/.test(id) ? NOITE.predio : /residential|landuse|suburb|neighbourhood|urban/.test(id) ? NOITE.cidade : null;
     for (const ly of st.layers) {
-      const p = ly.paint || (ly.paint = {}); const agua = /water|ocean|river|lake/.test(ly.id);
+      const p = ly.paint || (ly.paint = {}); const id = ly.id.toLowerCase(); const agua = /water|ocean|river|lake|waterway/.test(id);
+      const rodovia = /motorway|trunk/.test(id), maior = /primary|secondary/.test(id), casca = /casing|outline/.test(id);
       for (const k in p) {
-        if (k === 'background-color' || k === 'fill-color' || k === 'fill-extrusion-color') p[k] = tr(p[k], agua ? water : fill);
-        else if (k === 'fill-outline-color') p[k] = tr(p[k], line);
-        else if (k === 'line-color') p[k] = tr(p[k], agua ? water : line);
-        else if (k === 'text-color') p[k] = tr(p[k], text);
-        else if (k === 'text-halo-color') p[k] = tr(p[k], halo);
+        if (k === 'background-color') p[k] = NOITE.fundo;
+        else if (k === 'fill-color' || k === 'fill-extrusion-color') { const a = corArea(id); p[k] = a ? tr(p[k], fixa(a)) : tr(p[k], fillGen); }
+        else if (k === 'fill-outline-color') p[k] = tr(p[k], fixa(NOITE.casca));
+        else if (k === 'line-color') p[k] = tr(p[k], fixa(agua ? NOITE.agua : casca ? NOITE.casca : /boundary|admin/.test(id) ? NOITE.limite : /rail/.test(id) ? NOITE.via : rodovia ? NOITE.rodovia : maior ? NOITE.viaMaior : NOITE.via));
+        else if (k === 'text-color') p[k] = tr(p[k], fixa(/place|city|town|country|state/.test(id) ? NOITE.texto : NOITE.textoFraco));
+        else if (k === 'text-halo-color') p[k] = NOITE.halo;
       }
+      if (ly.type === 'fill-extrusion') p['fill-extrusion-opacity'] = .75;
+      if (ly.type === 'symbol' && /poi/.test(id)) p['icon-opacity'] = .75;
       if (ly.type === 'raster') p['raster-brightness-max'] = .35;
-      if (ly.type === 'hillshade') { p['hillshade-shadow-color'] = '#000'; p['hillshade-highlight-color'] = '#222'; }
+      if (ly.type === 'hillshade') { p['hillshade-shadow-color'] = '#000'; p['hillshade-highlight-color'] = 'rgba(255,255,255,.05)'; }
     }
     return st;
+  }
+  /* relevo (sombra das serras e vales), dados abertos de elevação do Mapzen/AWS, sem custo */
+  const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+  function comRelevo(st, escuro) {
+    if (S.prefs.relevo === false || st.layers.some(l => l.type === 'hillshade')) return st;
+    st.sources['xr-dem'] = { type: 'raster-dem', tiles: [toX(DEM)], tileSize: 256, maxzoom: 14, encoding: 'terrarium', attribution: 'Relevo © Mapzen' };
+    const k = st.layers.findIndex(l => /road|highway|transport|bridge|tunnel|building|aeroway/.test(l.id)); const pos = k < 0 ? st.layers.length : k;
+    st.layers.splice(pos, 0, { id: 'xr-relevo', type: 'hillshade', source: 'xr-dem', maxzoom: 16, paint: escuro
+      ? { 'hillshade-exaggeration': .45, 'hillshade-shadow-color': 'rgba(0,0,0,.55)', 'hillshade-highlight-color': 'rgba(150,170,200,.08)', 'hillshade-accent-color': 'rgba(0,0,0,.25)', 'hillshade-illumination-anchor': 'viewport' }
+      : { 'hillshade-exaggeration': .35, 'hillshade-shadow-color': 'rgba(60,50,40,.35)', 'hillshade-highlight-color': 'rgba(255,255,255,.35)', 'hillshade-accent-color': 'rgba(60,50,40,.15)', 'hillshade-illumination-anchor': 'viewport' } });
+    return st;
+  }
+  const montarEstilo = () => { const escuro = S.prefs.tema === 'escuro'; const b = JSON.parse(S.styleBase); return comRelevo(escuro ? noturno(b) : b, escuro); };
+  /* céu e neblina no horizonte quando o mapa está inclinado (3D) */
+  function ceu() {
+    const m = S.map; if (!m || !m.setSky) return; const escuro = S.prefs.tema === 'escuro';
+    try { m.setSky(escuro ? { 'sky-color': '#0b1220', 'horizon-color': '#26344d', 'fog-color': '#1b2230', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0] }
+      : { 'sky-color': '#9ec9f0', 'horizon-color': '#e6eef7', 'fog-color': '#eef2f6', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0] }); } catch (e) { /* versão sem céu */ }
   }
   async function iniciarMapa() {
     registrarProtocolo();
     const base = await carregarEstilo();
     S.styleBase = JSON.stringify(base);
-    S.style = S.prefs.tema === 'escuro' ? noturno(JSON.parse(S.styleBase)) : JSON.parse(S.styleBase);
+    S.style = montarEstilo();
     const ult = store.get('ultimaPos', null);
-    S.map = new maplibregl.Map({ container: 'map', style: S.style, center: ult ? [ult[1], ult[0]] : [CFG.START.lon, CFG.START.lat], zoom: ult ? 12 : CFG.START.zoom, attributionControl: { compact: true }, maxPitch: 65 });
-    S.map.on('style.load', () => { camadasRodovias(); camadasRota(); });
+    S.map = new maplibregl.Map({ container: 'map', style: S.style, center: ult ? [ult[1], ult[0]] : [CFG.START.lon, CFG.START.lat], zoom: ult ? 12 : CFG.START.zoom, attributionControl: { compact: true }, maxPitch: 65, antialias: true, fadeDuration: 250, renderWorldCopies: false });
+    S.map.on('style.load', () => { camadasRodovias(); camadasRota(); ceu(); });
     S.map.on('dragstart', () => { if (S.nav) { S.follow = false; $('#btnRecentrar').hidden = false; } });
     S.map.on('click', e => { if (S.picking) { S.picking = false; document.body.classList.remove('picking'); definirDestino({ nome: 'Ponto no mapa', det: e.lngLat.lat.toFixed(5) + ', ' + e.lngLat.lng.toFixed(5), p: [e.lngLat.lat, e.lngLat.lng] }); } });
   }
   function trocarTema() {
-    S.style = S.prefs.tema === 'escuro' ? noturno(JSON.parse(S.styleBase)) : JSON.parse(S.styleBase);
+    S.style = montarEstilo();
     S.map.setStyle(S.style);
     document.documentElement.dataset.tema = S.prefs.tema;
   }
@@ -270,6 +293,7 @@
     m.setPaintProperty('xr-case', 'line-width', on ? CASCA.nav : CASCA.normal);
     /* navegando: a linha do caminho fica verde, com setas; trechos de terra e críticos continuam amarelo e vermelho por cima */
     m.setPaintProperty('xr-base-l', 'line-color', on ? COR_NAV : COR.nv);
+    if (m.getLayer('xr-brilho')) { m.setPaintProperty('xr-brilho', 'line-color', on ? COR_NAV : COR.nv); m.setPaintProperty('xr-brilho', 'line-width', on ? ['interpolate', ['linear'], ['zoom'], 8, 26, 13, 40, 16, 70, 18, 110] : ['interpolate', ['linear'], ['zoom'], 5, 14, 10, 20, 15, 34]); }
     m.setFilter('xr-segs-l', on ? ['in', ['get', 'cls'], ['literal', ['terra', 'critico']]] : null);
     if (m.getLayer('xr-setas')) m.setLayoutProperty('xr-setas', 'icon-size', on ? ['interpolate', ['linear'], ['zoom'], 10, .55, 16, 1, 18, 1.4] : ['interpolate', ['linear'], ['zoom'], 5, .3, 12, .5, 16, .7]);
   }
@@ -283,7 +307,7 @@
     m.addImage('xr-seta', g.getImageData(0, 0, N, N), { pixelRatio: 2 });
   }
   /* cores por tipo de rodovia: federais (BR-), estaduais (PA-, MT-…) e vicinais de terra */
-  const ROD = { federal: '#eef1f5', estadual: '#4f9be8', vicinal: '#b07a3c' };
+  const ROD = { federal: '#e4e8ef', estadual: '#5aa2e6', vicinal: '#a8753f' };
   const UFS = ['AC-', 'AL-', 'AP-', 'AM-', 'BA-', 'CE-', 'DF-', 'ES-', 'GO-', 'MA-', 'MT-', 'MS-', 'MG-', 'PA-', 'PB-', 'PR-', 'PE-', 'PI-', 'RJ-', 'RN-', 'RS-', 'RO-', 'RR-', 'SC-', 'SP-', 'SE-', 'TO-'];
   function camadasRodovias() {
     const m = S.map, st = m.getStyle(); if (!st || m.getLayer('xr-rod-fed')) return;
@@ -292,17 +316,18 @@
     const larg = (a, b) => ['interpolate', ['linear'], ['zoom'], 4, a, 8, b, 12, b * 2, 15, b * 3.5];
     const ref3 = ['slice', ['coalesce', ['get', 'ref'], ''], 0, 3];
     try {
-      m.addLayer({ id: 'xr-rod-vic', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 8, filter: ['all', ['==', ['geometry-type'], 'LineString'], ['any', ['==', ['get', 'class'], 'track'], ['all', ['match', ['get', 'class'], ['tertiary', 'minor'], true, false], ['==', ['get', 'surface'], 'unpaved']]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.vicinal, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, .6, 12, 1.6, 15, 3.5], 'line-opacity': .9 } }, rotulo);
-      m.addLayer({ id: 'xr-rod-est', type: 'line', source: src, 'source-layer': 'transportation_name', minzoom: 5, filter: ['match', ref3, UFS, true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.estadual, 'line-width': larg(.7, 1.6), 'line-opacity': .95 } }, rotulo);
-      m.addLayer({ id: 'xr-rod-fed', type: 'line', source: src, 'source-layer': 'transportation_name', minzoom: 4, filter: ['==', ref3, 'BR-'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.federal, 'line-width': larg(1, 2.2), 'line-opacity': .95 } }, rotulo);
+      m.addLayer({ id: 'xr-rod-vic', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 8, filter: ['all', ['==', ['geometry-type'], 'LineString'], ['any', ['==', ['get', 'class'], 'track'], ['all', ['match', ['get', 'class'], ['tertiary', 'minor'], true, false], ['==', ['get', 'surface'], 'unpaved']]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.vicinal, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, .6, 12, 1.6, 15, 3.5], 'line-opacity': .8, 'line-blur': .4 } }, rotulo);
+      m.addLayer({ id: 'xr-rod-est', type: 'line', source: src, 'source-layer': 'transportation_name', minzoom: 5, filter: ['match', ref3, UFS, true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.estadual, 'line-width': larg(.7, 1.6), 'line-opacity': .8, 'line-blur': .4 } }, rotulo);
+      m.addLayer({ id: 'xr-rod-fed', type: 'line', source: src, 'source-layer': 'transportation_name', minzoom: 4, filter: ['==', ref3, 'BR-'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.federal, 'line-width': larg(1, 2.2), 'line-opacity': .85, 'line-blur': .4 } }, rotulo);
     } catch (e) { console.warn('camadas de rodovias', e); }
   }
   function camadasRota() {
     const m = S.map; const fc = { type: 'FeatureCollection', features: [] };
     ['xr-alt', 'xr-base', 'xr-segs', 'xr-feito'].forEach(id => { if (!m.getSource(id)) m.addSource(id, { type: 'geojson', data: fc }); });
     const add = l => { if (!m.getLayer(l.id)) m.addLayer(l); };
-    add({ id: 'xr-alt-l', type: 'line', source: 'xr-alt', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#7c8594', 'line-width': LARG.normal, 'line-opacity': .85 } });
-    add({ id: 'xr-case', type: 'line', source: 'xr-base', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#000', 'line-width': CASCA.normal } });
+    add({ id: 'xr-alt-l', type: 'line', source: 'xr-alt', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#7c8aa3', 'line-width': LARG.normal, 'line-opacity': .7, 'line-blur': .5 } });
+    add({ id: 'xr-brilho', type: 'line', source: 'xr-base', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': COR.nv, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 14, 10, 20, 15, 34], 'line-blur': ['interpolate', ['linear'], ['zoom'], 5, 8, 15, 16], 'line-opacity': .28 } });
+    add({ id: 'xr-case', type: 'line', source: 'xr-base', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0a0f18', 'line-width': CASCA.normal, 'line-opacity': .9, 'line-blur': .6 } });
     add({ id: 'xr-base-l', type: 'line', source: 'xr-base', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': COR.nv, 'line-width': LARG.normal } });
     add({ id: 'xr-segs-l', type: 'line', source: 'xr-segs', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': LARG.normal } });
     imagemSeta(m);
@@ -962,7 +987,9 @@
   }
   const fecharMenu = () => document.body.classList.remove('menu');
   function abrirLegenda() {
-    modal(`<h2>Legenda</h2><h3>Pavimento da rota</h3><ul class="leg">${Object.keys(COR).map(c => `<li><i style="background:${COR[c]}"></i>${PAV[c]}</li>`).join('')}</ul><p class="muted small">Cinza quer dizer que o OpenStreetMap não informa o pavimento. O XROTA nunca chama esse trecho de asfalto.</p>
+    const P = S.prefs;
+    modal(`<h2>Mapa</h2><div class="estilos"><button data-a="estilo" data-id="escuro" class="${P.tema === 'escuro' ? 'on' : ''}"><i class="em escuro"></i>Noite</button><button data-a="estilo" data-id="claro" class="${P.tema !== 'escuro' ? 'on' : ''}"><i class="em claro"></i>Dia</button><button data-a="relevo" class="${P.relevo !== false ? 'on' : ''}"><i class="em relevo"></i>Relevo</button></div>
+      <h2>Legenda</h2><h3>Pavimento da rota</h3><ul class="leg">${Object.keys(COR).map(c => `<li><i style="background:${COR[c]}"></i>${PAV[c]}</li>`).join('')}</ul><p class="muted small">Cinza quer dizer que o OpenStreetMap não informa o pavimento. O XROTA nunca chama esse trecho de asfalto.</p>
       <h3>Tipos de rodovia no mapa</h3><ul class="leg"><li><i style="background:${ROD.federal}"></i>Federal (BR)</li><li><i style="background:${ROD.estadual}"></i>Estadual (PA, MT, GO…)</li><li><i style="background:${ROD.vicinal}"></i>Vicinal e estrada de terra</li></ul>
       <p class="muted small">Pavimento das BRs: dado oficial do DNIT (SNV) quando disponível; demais vias: OpenStreetMap.</p>
       <h3>Comunidade</h3><ul class="leg">${Object.keys(RT).map(k => `<li><span class="ri" style="background:${RT[k].c}">${ic(RT[k].i)}</span>${esc(RT[k].n)} · vale ${RT[k].h >= 48 ? Math.round(RT[k].h / 24) + ' dias' : RT[k].h + ' h'}</li>`).join('')}</ul>
@@ -1004,7 +1031,9 @@
       abrirSalva: () => { const r = store.get('rotas', []).find(x => x.id === id); const an = rotaSalvaParaAn(r); an.__id = 'r' + (++anId); anMap.set(an.__id, an); S.ultimoPlano = { o: r.o, d: r.d, origNome: r.origNome, destNome: r.destNome }; S.plano = { opcoes: [{ modo: 'segura', a: an }], rejeitadas: [], semAlternativa: false }; fecharModal(); selecionar(an); renderResultados(); },
       apagarSalva: () => { store.set('rotas', store.get('rotas', []).filter(x => x.id !== id)); abrirSalvas(); },
       cadastro: abrirCadastro, esqueci: abrirEsqueci, sair: async () => { await DB.sb.auth.signOut(); fecharModal(); toast('Você saiu da conta'); },
-      recentrar: centralizar, local: centralizar, vchip: () => veic() ? abrirVeiculos() : formVeiculo(), contaTopo: abrirConta, legendaFab: abrirLegenda
+      recentrar: centralizar, local: centralizar, vchip: () => veic() ? abrirVeiculos() : formVeiculo(), contaTopo: abrirConta, legendaFab: abrirLegenda,
+      estilo: () => { if (S.prefs.tema === id) return; S.prefs.tema = id; savePrefs(); trocarTema(); abrirLegenda(); },
+      relevo: () => { S.prefs.relevo = S.prefs.relevo === false; savePrefs(); trocarTema(); abrirLegenda(); }
     };
     if (acts[a]) { ev.preventDefault(); acts[a](); }
   });

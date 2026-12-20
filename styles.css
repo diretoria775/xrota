@@ -195,3 +195,15 @@ body.navegando .toast{bottom:calc(var(--safe-b) + 104px)}
 ol.inst{margin:14px 0;padding:0;list-style:none;counter-reset:p}
 ol.inst li{counter-increment:p;position:relative;padding:10px 10px 10px 46px;margin:8px 0;background:rgba(255,255,255,.05);border-radius:12px;line-height:1.4}
 ol.inst li::before{content:counter(p);position:absolute;left:10px;top:9px;width:26px;height:26px;border-radius:50%;background:#e3262f;color:#fff;font-weight:700;display:grid;place-items:center;font-size:14px}
+
+/* escolha do estilo do mapa */
+.estilos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 18px}
+.estilos button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 6px 10px;border-radius:14px;background:rgba(255,255,255,.04);border:2px solid transparent;font-weight:700;font-size:.9rem;color:inherit}
+.estilos button.on{border-color:#16c75a;background:rgba(22,199,90,.08)}
+.estilos .em{display:block;width:100%;height:58px;border-radius:10px;background-size:cover}
+.estilos .em.escuro{background:linear-gradient(160deg,#0e2740 0 28%,transparent 28%),linear-gradient(35deg,transparent 46%,#66708a 46% 50%,transparent 50%),linear-gradient(120deg,#1a2d26 0 40%,#222a39 40%)}
+.estilos .em.claro{background:linear-gradient(160deg,#a9d3f5 0 28%,transparent 28%),linear-gradient(35deg,transparent 46%,#f3c36b 46% 50%,transparent 50%),linear-gradient(120deg,#d6ecd0 0 40%,#f2efe9 40%)}
+.estilos .em.relevo{background:radial-gradient(ellipse at 30% 40%,rgba(255,255,255,.18),transparent 45%),radial-gradient(ellipse at 70% 70%,rgba(0,0,0,.55),transparent 50%),linear-gradient(135deg,#2b3a35,#1b2230)}
+:root:not([data-tema="claro"]) .maplibregl-ctrl-attrib{background:rgba(20,27,39,.75)!important;color:#9aa5b8}
+:root:not([data-tema="claro"]) .maplibregl-ctrl-attrib a{color:#b6c0cf}
+:root:not([data-tema="claro"]) .maplibregl-ctrl-attrib-button{filter:invert(1) opacity(.7)}
