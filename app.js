@@ -267,7 +267,7 @@
   /* satélite (foto real) com estradas e nomes por cima, no estilo "híbrido" */
   const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
   function satelite(st) {
-    st.sources['xr-sat'] = { type: 'raster', tiles: [CFG.SAT_TILES || SAT], tileSize: 256, maxzoom: 19, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' };
+    st.sources['xr-sat'] = { type: 'raster', tiles: [CFG.SAT_TILES || SAT], tileSize: 256, maxzoom: 17, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' };
     const manter = [];
     for (const ly of st.layers) {
       const id = ly.id.toLowerCase(), p = ly.paint || (ly.paint = {});
@@ -313,8 +313,8 @@
     S.map.setStyle(S.style, { diff: false });
     document.documentElement.dataset.tema = S.prefs.tema;
   }
-  const LARG = { normal: ['interpolate', ['linear'], ['zoom'], 5, 4, 10, 7, 15, 13], nav: ['interpolate', ['linear'], ['zoom'], 8, 9, 13, 16, 16, 30, 18, 52] };
-  const CASCA = { normal: ['interpolate', ['linear'], ['zoom'], 5, 7, 10, 11, 15, 19], nav: ['interpolate', ['linear'], ['zoom'], 8, 13, 13, 22, 16, 40, 18, 66] };
+  const LARG = { normal: ['interpolate', ['linear'], ['zoom'], 5, 4, 10, 7, 15, 13], nav: ['interpolate', ['exponential', 1.6], ['zoom'], 8, 7, 13, 8, 15, 9, 16, 11, 17, 14, 18, 18, 19, 24] };
+  const CASCA = { normal: ['interpolate', ['linear'], ['zoom'], 5, 7, 10, 11, 15, 19], nav: ['interpolate', ['exponential', 1.6], ['zoom'], 8, 10, 13, 11, 15, 13, 16, 15, 17, 18, 18, 23, 19, 30] };
   const COR_NAV = '#16c75a';
   function modoNav(on) {
     const m = S.map; if (!m || !m.getLayer('xr-base-l')) return;
@@ -322,9 +322,9 @@
     m.setPaintProperty('xr-case', 'line-width', on ? CASCA.nav : CASCA.normal);
     /* navegando: a linha do caminho fica verde, com setas; trechos de terra e críticos continuam amarelo e vermelho por cima */
     m.setPaintProperty('xr-base-l', 'line-color', on ? COR_NAV : COR.nv);
-    if (m.getLayer('xr-brilho')) { m.setPaintProperty('xr-brilho', 'line-color', on ? COR_NAV : COR.nv); m.setPaintProperty('xr-brilho', 'line-width', on ? ['interpolate', ['linear'], ['zoom'], 8, 26, 13, 40, 16, 70, 18, 110] : ['interpolate', ['linear'], ['zoom'], 5, 14, 10, 20, 15, 34]); }
+    if (m.getLayer('xr-brilho')) { m.setPaintProperty('xr-brilho', 'line-color', on ? COR_NAV : COR.nv); m.setPaintProperty('xr-brilho', 'line-width', on ? ['interpolate', ['linear'], ['zoom'], 8, 18, 13, 22, 16, 28, 18, 40] : ['interpolate', ['linear'], ['zoom'], 5, 14, 10, 20, 15, 34]); }
     m.setFilter('xr-segs-l', on ? ['in', ['get', 'cls'], ['literal', ['terra', 'critico']]] : null);
-    if (m.getLayer('xr-setas')) m.setLayoutProperty('xr-setas', 'icon-size', on ? ['interpolate', ['linear'], ['zoom'], 10, .55, 16, 1, 18, 1.4] : ['interpolate', ['linear'], ['zoom'], 5, .3, 12, .5, 16, .7]);
+    if (m.getLayer('xr-setas')) m.setLayoutProperty('xr-setas', 'icon-size', on ? ['interpolate', ['linear'], ['zoom'], 10, .5, 16, .7, 18, .9] : ['interpolate', ['linear'], ['zoom'], 5, .3, 12, .5, 16, .7]);
   }
   function imagemSeta(m) {
     if (m.hasImage('xr-seta')) return;
