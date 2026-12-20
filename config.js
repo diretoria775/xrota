@@ -20,6 +20,7 @@ window.XR_CONFIG = {
 
   // Busca de endereços
   NOMINATIM_URL: 'https://nominatim.openstreetmap.org',
+  PHOTON_URL: 'https://photon.komoot.io', // busca enquanto digita (gratuito, uso justo); trocar por servidor próprio no lançamento
 
   // Mapa (OpenFreeMap: OpenStreetMap em tiles vetoriais, sem chave). O tema escuro é
   // gerado pelo próprio app a partir do estilo Liberty, que é o mais completo e mantido.

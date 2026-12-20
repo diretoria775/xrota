@@ -1,6 +1,6 @@
 /* XROTA · service worker: deixa o app abrir sem internet.
    Os mapas são guardados pelo próprio app (cache "xr-mapa-v1"). */
-const VERSAO = 'xr-app-v16';
+const VERSAO = 'xr-app-v17';
 const APP = ['./', 'index.html', 'styles.css', 'config.js', 'engine.js', 'app.js', 'manifest.webmanifest', 'assets/x-logo.webp', 'assets/icon-192.png', 'assets/icon-512.png',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'];

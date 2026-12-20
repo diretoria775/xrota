@@ -632,6 +632,24 @@
   E.geocode = async function (q, perto) {
     const m = q.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/);
     if (m) return [{ nome: 'Coordenada ' + m[1] + ', ' + m[2], det: '', p: [+m[1], +m[2]] }];
+    /* 1º Photon (feito para buscar enquanto digita, dados do OpenStreetMap); se falhar, Nominatim */
+    try {
+      let u = (C().PHOTON_URL || 'https://photon.komoot.io') + '/api/?limit=8&lang=default&bbox=-74.1,-33.8,-34.7,5.3&q=' + encodeURIComponent(q);
+      if (perto) u += `&lat=${perto[0]}&lon=${perto[1]}&location_bias_scale=0.3&zoom=9`;
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch(u, { signal: ctl.signal }); clearTimeout(to);
+      if (r.ok) {
+        const j = await r.json(); const vistos = new Set();
+        const out = (j.features || []).filter(f => (f.properties.countrycode || '').toUpperCase() === 'BR').map(f => {
+          const a = f.properties, c = f.geometry.coordinates; const cid = a.city || a.county || a.district || '';
+          const rua = a.street ? a.street + (a.housenumber ? ', ' + a.housenumber : '') : '';
+          const nome = a.name || rua || cid || a.state || '';
+          const det = [a.name && rua ? rua : '', a.name || rua ? a.district || a.locality || '' : '', cid !== nome ? cid : '', a.state].filter(Boolean).filter((x, i, l) => l.indexOf(x) === i).join(' · ');
+          return { nome, det, p: [c[1], c[0]] };
+        }).filter(x => { const k = x.nome + '|' + x.det; if (!x.nome || vistos.has(k)) return false; vistos.add(k); return true; });
+        if (out.length) return out.slice(0, 7);
+      }
+    } catch (e) { /* tenta o Nominatim */ }
     let url = C().NOMINATIM_URL + '/search?format=jsonv2&addressdetails=1&limit=7&countrycodes=br&accept-language=pt-BR&q=' + encodeURIComponent(q);
     if (perto) url += `&viewbox=${perto[1] - 3},${perto[0] + 3},${perto[1] + 3},${perto[0] - 3}`;
     const r = await fetch(url); if (!r.ok) throw new Error('busca');
