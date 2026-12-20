@@ -23,6 +23,7 @@ window.XR_CONFIG = {
 
   // Mapa (OpenFreeMap: OpenStreetMap em tiles vetoriais, sem chave). O tema escuro é
   // gerado pelo próprio app a partir do estilo Liberty, que é o mais completo e mantido.
+  SAT_TILES: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', // trocar pela URL com chave do ArcGIS quando a conta for criada
   MAP_STYLES: ['https://tiles.openfreemap.org/styles/liberty', 'https://tiles.openfreemap.org/styles/bright'],
 
   // Trânsito em tempo real de provedor pago (TomTom, HERE…). Desligado: não conectar serviço pago sem autorização.

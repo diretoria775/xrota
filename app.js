@@ -261,10 +261,31 @@
       : { 'hillshade-exaggeration': .35, 'hillshade-shadow-color': 'rgba(60,50,40,.35)', 'hillshade-highlight-color': 'rgba(255,255,255,.35)', 'hillshade-accent-color': 'rgba(60,50,40,.15)', 'hillshade-illumination-anchor': 'viewport' } });
     return st;
   }
-  const montarEstilo = () => { const escuro = S.prefs.tema === 'escuro'; const b = JSON.parse(S.styleBase); return comRelevo(escuro ? noturno(b) : b, escuro); };
+  /* satélite (foto real) com estradas e nomes por cima, no estilo "híbrido" */
+  const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  function satelite(st) {
+    st.sources['xr-sat'] = { type: 'raster', tiles: [CFG.SAT_TILES || SAT], tileSize: 256, maxzoom: 19, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' };
+    const manter = [];
+    for (const ly of st.layers) {
+      const id = ly.id.toLowerCase(), p = ly.paint || (ly.paint = {});
+      if (ly.type === 'background' || ly.type === 'fill' || ly.type === 'fill-extrusion' || ly.type === 'hillshade' || ly.type === 'raster') continue;
+      if (ly.type === 'line') {
+        if (/water|river|ocean|landuse|landcover|park|building|aeroway/.test(id)) continue;
+        const casca = /casing|outline/.test(id);
+        if (/boundary|admin/.test(id)) { p['line-color'] = 'rgba(255,255,255,.55)'; }
+        else if (casca) { p['line-color'] = 'rgba(0,0,0,.35)'; }
+        else { p['line-color'] = /motorway|trunk/.test(id) ? '#ffd27a' : /primary|secondary/.test(id) ? '#fff3c4' : 'rgba(255,255,255,.75)'; p['line-opacity'] = .8; }
+      }
+      if (ly.type === 'symbol') { if ('text-color' in p || (ly.layout && ly.layout['text-field'])) { p['text-color'] = '#ffffff'; p['text-halo-color'] = 'rgba(0,0,0,.75)'; p['text-halo-width'] = 1.4; } }
+      manter.push(ly);
+    }
+    st.layers = [{ id: 'xr-fundo', type: 'background', paint: { 'background-color': '#0d1117' } }, { id: 'xr-sat', type: 'raster', source: 'xr-sat', paint: { 'raster-fade-duration': 250, 'raster-saturation': -.05, 'raster-contrast': .05 } }].concat(manter);
+    return st;
+  }
+  const montarEstilo = () => { const t = S.prefs.tema, b = JSON.parse(S.styleBase); if (t === 'satelite') return satelite(b); const escuro = t === 'escuro'; return comRelevo(escuro ? noturno(b) : b, escuro); };
   /* céu e neblina no horizonte quando o mapa está inclinado (3D) */
   function ceu() {
-    const m = S.map; if (!m || !m.setSky) return; const escuro = S.prefs.tema === 'escuro';
+    const m = S.map; if (!m || !m.setSky) return; const escuro = S.prefs.tema !== 'claro';
     try { m.setSky(escuro ? { 'sky-color': '#0b1220', 'horizon-color': '#26344d', 'fog-color': '#1b2230', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0] }
       : { 'sky-color': '#9ec9f0', 'horizon-color': '#e6eef7', 'fog-color': '#eef2f6', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0] }); } catch (e) { /* versão sem céu */ }
   }
@@ -549,7 +570,7 @@
       <h2>Navegação</h2>
       ${ck('voz', 'Instruções por voz', 'Conversões, alertas e avisos de velocidade falados.')}
       ${ck('alertaVel', 'Alerta de velocidade', 'Avisa quando passar do limite da via ou do seu veículo.')}
-      <div class="row3 f"><label>Tolerância (km/h)<input type="number" data-n="tolVel" min="0" max="20" value="${P.tolVel}"></label><label>Avisar alertas a (m)<input type="number" data-n="distAlerta" min="200" max="3000" step="100" value="${P.distAlerta}"></label><label>Mapa<select data-n="tema"><option value="escuro" ${P.tema === 'escuro' ? 'selected' : ''}>Escuro</option><option value="claro" ${P.tema === 'claro' ? 'selected' : ''}>Claro</option></select></label></div>
+      <div class="row3 f"><label>Tolerância (km/h)<input type="number" data-n="tolVel" min="0" max="20" value="${P.tolVel}"></label><label>Avisar alertas a (m)<input type="number" data-n="distAlerta" min="200" max="3000" step="100" value="${P.distAlerta}"></label><label>Mapa<select data-n="tema"><option value="escuro" ${P.tema === 'escuro' ? 'selected' : ''}>Escuro</option><option value="claro" ${P.tema === 'claro' ? 'selected' : ''}>Claro</option><option value="satelite" ${P.tema === 'satelite' ? 'selected' : ''}>Satélite</option></select></label></div>
       <h2>Preço do combustível</h2><p class="muted">Usado só para estimar o custo da viagem. Deixe em branco se não quiser.</p>
       <div class="row3 f"><label>Diesel (R$/L)<input type="number" step="0.01" data-p="diesel" value="${P.preco.diesel || ''}"></label><label>Gasolina (R$/L)<input type="number" step="0.01" data-p="gasolina" value="${P.preco.gasolina || ''}"></label><label>Etanol (R$/L)<input type="number" step="0.01" data-p="etanol" value="${P.preco.etanol || ''}"></label></div>
       <button class="btn red full" data-a="fechar">Pronto</button>`);
@@ -988,7 +1009,8 @@
   const fecharMenu = () => document.body.classList.remove('menu');
   function abrirLegenda() {
     const P = S.prefs;
-    modal(`<h2>Mapa</h2><div class="estilos"><button data-a="estilo" data-id="escuro" class="${P.tema === 'escuro' ? 'on' : ''}"><i class="em escuro"></i>Noite</button><button data-a="estilo" data-id="claro" class="${P.tema !== 'escuro' ? 'on' : ''}"><i class="em claro"></i>Dia</button><button data-a="relevo" class="${P.relevo !== false ? 'on' : ''}"><i class="em relevo"></i>Relevo</button></div>
+    modal(`<h2>Mapa</h2><div class="estilos"><button data-a="estilo" data-id="escuro" class="${P.tema === 'escuro' ? 'on' : ''}"><i class="em escuro"></i>Noite</button><button data-a="estilo" data-id="claro" class="${P.tema === 'claro' ? 'on' : ''}"><i class="em claro"></i>Dia</button><button data-a="estilo" data-id="satelite" class="${P.tema === 'satelite' ? 'on' : ''}"><i class="em sat"></i>Satélite</button></div>
+      ${P.tema === 'satelite' ? '' : `<button class="tgl ${P.relevo !== false ? 'on' : ''}" data-a="relevo"><i class="em relevo"></i><span><b>Relevo</b><small>Sombra das serras e vales</small></span><em>${P.relevo !== false ? 'Ligado' : 'Desligado'}</em></button>`}
       <h2>Legenda</h2><h3>Pavimento da rota</h3><ul class="leg">${Object.keys(COR).map(c => `<li><i style="background:${COR[c]}"></i>${PAV[c]}</li>`).join('')}</ul><p class="muted small">Cinza quer dizer que o OpenStreetMap não informa o pavimento. O XROTA nunca chama esse trecho de asfalto.</p>
       <h3>Tipos de rodovia no mapa</h3><ul class="leg"><li><i style="background:${ROD.federal}"></i>Federal (BR)</li><li><i style="background:${ROD.estadual}"></i>Estadual (PA, MT, GO…)</li><li><i style="background:${ROD.vicinal}"></i>Vicinal e estrada de terra</li></ul>
       <p class="muted small">Pavimento das BRs: dado oficial do DNIT (SNV) quando disponível; demais vias: OpenStreetMap.</p>

@@ -207,3 +207,9 @@ ol.inst li::before{content:counter(p);position:absolute;left:10px;top:9px;width:
 :root:not([data-tema="claro"]) .maplibregl-ctrl-attrib{background:rgba(20,27,39,.75)!important;color:#9aa5b8}
 :root:not([data-tema="claro"]) .maplibregl-ctrl-attrib a{color:#b6c0cf}
 :root:not([data-tema="claro"]) .maplibregl-ctrl-attrib-button{filter:invert(1) opacity(.7)}
+.estilos .em.sat{background:radial-gradient(circle at 25% 30%,#3f5f35 0 18%,transparent 19%),radial-gradient(circle at 70% 65%,#2f4a2a 0 22%,transparent 23%),linear-gradient(160deg,#1f3d5c 0 25%,transparent 25%),linear-gradient(35deg,transparent 47%,#ffd27a 47% 50%,transparent 50%),linear-gradient(120deg,#4d6b3c,#6b7a4a 50%,#3b5230)}
+button.tgl{display:flex;align-items:center;gap:12px;width:100%;margin:-6px 0 18px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:2px solid transparent;color:inherit;text-align:left}
+button.tgl .em{width:54px;height:40px;flex:none}
+button.tgl span{flex:1;display:flex;flex-direction:column}button.tgl small{color:#9aa3b2;font-size:.8rem}
+button.tgl em{font-style:normal;font-weight:800;font-size:.85rem;color:#9aa3b2}button.tgl.on{border-color:#16c75a}button.tgl.on em{color:#16c75a}
+button.tgl .em.relevo{display:block;border-radius:10px;background:radial-gradient(ellipse at 30% 40%,rgba(255,255,255,.18),transparent 45%),radial-gradient(ellipse at 70% 70%,rgba(0,0,0,.55),transparent 50%),linear-gradient(135deg,#2b3a35,#1b2230)}
