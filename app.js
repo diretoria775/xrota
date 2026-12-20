@@ -300,7 +300,12 @@
     const ult = store.get('ultimaPos', null);
     S.map = new maplibregl.Map({ container: 'map', style: S.style, center: ult ? [ult[1], ult[0]] : [CFG.START.lon, CFG.START.lat], zoom: ult ? 12 : CFG.START.zoom, attributionControl: { compact: true }, maxPitch: 65, antialias: true, fadeDuration: 250, renderWorldCopies: false });
     S.map.on('style.load', () => { camadasRodovias(); camadasRota(); ceu(); });
-    S.map.on('dragstart', () => { if (S.nav) { S.follow = false; $('#btnRecentrar').hidden = false; } });
+    /* na navegação, mexer no mapa pausa o acompanhamento; volta sozinho depois de 8 s parado */
+    let voltaT = 0; const soltou = () => { clearTimeout(voltaT); voltaT = setTimeout(() => { if (S.nav && !S.follow) { S.follow = true; $('#btnRecentrar').hidden = true; navCamera(true); } }, 8000); };
+    S.map.on('dragstart', () => { if (S.nav) { S.follow = false; $('#btnRecentrar').hidden = false; clearTimeout(voltaT); } });
+    S.map.on('dragend', () => { if (S.nav) soltou(); });
+    S.map.on('zoomstart', e => { if (S.nav && e.originalEvent) { S.follow = false; $('#btnRecentrar').hidden = false; clearTimeout(voltaT); } });
+    S.map.on('zoomend', e => { if (S.nav && e.originalEvent) soltou(); });
     S.map.on('click', e => { if (S.picking) { S.picking = false; document.body.classList.remove('picking'); definirDestino({ nome: 'Ponto no mapa', det: e.lngLat.lat.toFixed(5) + ', ' + e.lngLat.lng.toFixed(5), p: [e.lngLat.lat, e.lngLat.lng] }); } });
   }
   function trocarTema() {
@@ -807,8 +812,8 @@
     clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 12000);
   }
   function navCamera(forte) {
-    if (!S.pos) return; const z = S.speed > 80 ? 14.8 : S.speed > 45 ? 15.6 : 16.6;
-    S.map.easeTo({ center: ll(S.pos), bearing: S.heading || S.map.getBearing(), pitch: S.tres === false ? 0 : 62, zoom: z, duration: forte ? 900 : 950, padding: { top: innerHeight * .42, bottom: 150, left: 0, right: 0 } });
+    if (!S.pos) return; const tela = Math.max(0, Math.min(1.3, Math.log2(Math.min(innerWidth, innerHeight) / 420))); const z = (S.speed > 90 ? 16 : S.speed > 60 ? 16.5 : S.speed > 30 ? 17 : 17.5) + tela;
+    S.map.easeTo({ center: ll(S.pos), bearing: S.heading || S.map.getBearing(), pitch: S.tres === false ? 0 : 62, zoom: z, duration: forte ? 900 : 950, padding: { top: innerHeight * .5, bottom: 130, left: 0, right: 0 } });
   }
   async function recalcular() {
     const N = S.nav; if (!N) return; N.ultRecalc = Date.now(); N.fora = 0;
