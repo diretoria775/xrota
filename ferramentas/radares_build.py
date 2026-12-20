@@ -9,7 +9,7 @@ e qualquer planilha CSV com colunas de latitude e longitude. Colunas reconhecida
 (sem diferenciar maiúsculas): latitude/lat, longitude/lon/lng, velocidade_leve/
 velocidade/vel, velocidade_pesado, rodovia/br, situacao, concessionaria/orgao.
 
-Saída: lista [lat, lon, vel_leve, vel_pesado, rodovia, fonte] com 5 casas decimais.
+Saída: lista [lat, lon, vel_leve, vel_pesado, rodovia, fonte, km, sentido (C/D), tipo (C radar, R lombada)].
 Radares com situação "inativo"/"desativado" ficam de fora.
 """
 import csv, io, json, os, re, sys
@@ -51,10 +51,14 @@ def main(arqs):
             rod = (col(l, 'rodovia', 'br') or '').strip()
             if rod and re.fullmatch(r'\d+', rod): rod = 'BR-' + rod.zfill(3)
             fonte = (col(l, 'concessionaria', r'[oó]rg[aã]o', 'fonte') or 'lista oficial').strip()
-            k = (round(lat, 4), round(lon, 4))
+            km = num(col(l, 'km_m', 'km'))
+            sen = (col(l, 'sentido') or '').strip().lower()
+            sen = 'C' if sen.startswith('cresc') else 'D' if sen.startswith('decresc') else ''
+            tp = 'R' if re.search(r'redutor|lombada', (col(l, 'tipo_de_radar', 'tipo') or ''), re.I) else 'C'
+            k = (round(lat, 4), round(lon, 4), sen)
             if k in vistos: continue
             vistos.add(k)
-            saida.append([round(lat, 5), round(lon, 5), int(vl) if vl else None, int(vp) if vp else None, rod, fonte])
+            saida.append([round(lat, 5), round(lon, 5), int(vl) if vl else None, int(vp) if vp else None, rod, fonte, round(km, 3) if km is not None else None, sen, tp])
     os.makedirs('dados', exist_ok=True)
     json.dump({'gerado': __import__('datetime').date.today().isoformat(), 'radares': saida}, open('dados/radares.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     print(len(saida), 'radares gravados em dados/radares.json')

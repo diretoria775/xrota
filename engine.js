@@ -319,14 +319,22 @@
       if (tipo === 'radar') { const v = parseInt(t.maxspeed, 10); out.push({ tipo, p, along: s.along, d: s.d, vel: v > 0 ? v : null, fonte: 'OpenStreetMap', id: el.type + el.id }); continue; }
       out.push({ tipo, p, along: s.along, nome: tipo === 'fiscalizacao' && /prf|rodovi/i.test(nome + (t.operator || '')) ? (nome || 'Posto PRF') : nome, d: s.d, diesel: t['fuel:diesel'] === 'yes', caminhao: t.hgv === 'yes' || /caminhoneiro|truck/i.test(nome), horario: t.opening_hours || '', id: el.type + el.id });
     }
-    /* radares de lista oficial (dados/radares.json, quando existir) */
+    /* radares de lista oficial (dados/radares.json): [lat, lon, vel, velPesado, rodovia, fonte, km, sentido C/D, tipo C/R] */
     try {
       const of = await E.radaresOficiais();
       if (of.length) {
-        const [la0, lo0, la1, lo1] = bbox(shape, 0.01);
-        for (const r of of) { if (r[0] < la0 || r[0] > la1 || r[1] < lo0 || r[1] > lo1) continue; const s = E.snap(shape, cum, [r[0], r[1]]); if (s.d > 60) continue;
-          if (out.some(o => o.tipo === 'radar' && Math.abs(o.along - s.along) < 150)) continue;
-          out.push({ tipo: 'radar', p: [r[0], r[1]], along: s.along, d: s.d, vel: r[2] || null, velPesado: r[3] || null, rodovia: r[4] || '', fonte: r[5] || 'lista oficial', id: 'of' + r[0] + r[1] }); }
+        const [la0, lo0, la1, lo1] = bbox(shape, 0.01); const perto = [];
+        for (const r of of) { if (r[0] < la0 || r[0] > la1 || r[1] < lo0 || r[1] > lo1) continue; const s = E.snap(shape, cum, [r[0], r[1]]); if (s.d <= 60) perto.push({ r, along: s.along, d: s.d }); }
+        /* sentido da viagem em cada rodovia: o km cresce ou diminui ao longo da rota? */
+        const sent = {}; const porRod = {};
+        perto.forEach(x => { if (x.r[4] && x.r[6] != null) (porRod[x.r[4]] = porRod[x.r[4]] || []).push(x); });
+        for (const rod in porRod) { const L = porRod[rod].sort((a, b) => a.along - b.along); let sobe = 0, desce = 0;
+          for (let i = 1; i < L.length; i++) { const dk = L[i].r[6] - L[0].r[6], da = L[i].along - L[0].along; if (da < 300 || Math.abs(dk) < .3) continue; if (dk > 0) sobe++; else desce++; }
+          if (sobe !== desce) sent[rod] = sobe > desce ? 'C' : 'D'; }
+        for (const x of perto) { const r = x.r;
+          if (r[7] && sent[r[4]] && r[7] !== sent[r[4]]) continue; /* radar da outra mão */
+          if (out.some(o => o.tipo === 'radar' && Math.abs(o.along - x.along) < 150)) continue;
+          out.push({ tipo: 'radar', p: [r[0], r[1]], along: x.along, d: x.d, vel: r[2] || null, velPesado: r[3] || null, rodovia: r[4] || '', km: r[6], lombada: r[8] === 'R', fonte: 'ANTT · ' + (r[5] || ''), sentidoConf: !r[7] || !!sent[r[4]], id: 'of' + r[0] + r[1] }); }
       }
     } catch (e) { /* sem lista oficial */ }
     out.sort((a, b) => a.along - b.along);
@@ -505,7 +513,7 @@
     const paradas = [];
     const limAt = al => { if (!tr || !tr.edges) return null; for (const e of tr.edges) if (al >= e.a && al <= e.b) return e.limite || null; return null; };
     (pois || []).forEach(pp => {
-      if (pp.tipo === 'radar') { const pes = v && E.pesado && E.pesado(v); const vel = (pes && pp.velPesado) || pp.vel || limAt(pp.along); alerts.push({ tipo: 'radar', along: pp.along, p: pp.p, sev: 'medio', vel: vel || null, txt: 'Radar' + (vel ? ' · ' + vel + ' km/h' : '') + (pp.rodovia ? ' · ' + pp.rodovia : '') }); return; }
+      if (pp.tipo === 'radar') { const pes = v && E.pesado && E.pesado(v); const vel = (pes && pp.velPesado) || pp.vel || limAt(pp.along); alerts.push({ tipo: 'radar', along: pp.along, p: pp.p, sev: 'medio', vel: vel || null, lombada: !!pp.lombada, txt: (pp.lombada ? 'Lombada eletrônica' : 'Radar') + (vel ? ' · ' + vel + ' km/h' : '') + (pp.rodovia ? ' · ' + pp.rodovia + (pp.km != null ? ' km ' + String(Math.round(pp.km * 10) / 10).replace('.', ',') : '') : '') }); return; }
       if (pp.tipo === 'pedagio' || pp.tipo === 'pesagem' || pp.tipo === 'fiscalizacao' || pp.tipo === 'perigo') alerts.push({ tipo: pp.tipo, along: pp.along, p: pp.p, sev: 'info', txt: { pedagio: 'Praça de pedágio', pesagem: 'Posto de pesagem', fiscalizacao: 'Fiscalização rodoviária', perigo: 'Ponto de perigo' }[pp.tipo] + (pp.nome ? ' · ' + pp.nome : '') });
       else paradas.push(pp);
     });

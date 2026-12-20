@@ -775,7 +775,7 @@
     for (const al of a.alerts) {
       if (al.tipo !== 'radar' || !al.vel) continue; const d = al.along - along; if (d < 0) continue; if (d > 300) break;
       const key = 'rv' + al.along; if (N.avisados.has(key)) continue;
-      if ((S.speed || 0) > al.vel + (S.prefs.tolVel || 0)) { N.avisados.add(key); say('Reduza. Radar de ' + al.vel + ' à frente.'); }
+      if ((S.speed || 0) > al.vel + (S.prefs.tolVel || 0)) { N.avisados.add(key); say('Reduza. ' + (al.lombada ? 'Lombada eletrônica' : 'Radar') + ' de ' + al.vel + ' à frente.'); }
     }
     // velocidade
     let limV = null; const lv = a.limitesVel; if (lv && lv.length) { const x = lv.find(z => along >= z.a && along <= z.b); if (x) limV = x.v; }
@@ -792,7 +792,7 @@
     if (S.follow) navCamera();
   }
   const alcance = al => al.tipo === 'radar' || al.tipo === 'rep_radar' || al.tipo === 'rep_radar_movel' ? 700 : al.tipo === 'curva' ? 500 : al.tipo === 'pedagio' || al.tipo === 'fiscalizacao' || al.tipo === 'pesagem' ? 1500 : S.prefs.distAlerta;
-  const falaAlerta = al => al.tipo === 'radar' ? 'radar' + (al.vel ? ', velocidade máxima ' + al.vel : '') : al.tipo === 'rep_radar_movel' ? 'radar móvel informado por motoristas' : al.tipo === 'rep_radar' ? 'radar informado por motoristas' : al.tipo.startsWith('rep_') ? ((RT[al.tipo.slice(4)] || {}).n || 'ocorrência') + ' informado por motoristas' : (AL[al.tipo] || ['', 'alerta'])[1];
+  const falaAlerta = al => al.tipo === 'radar' ? (al.lombada ? 'lombada eletrônica' : 'radar') + (al.vel ? ', velocidade máxima ' + al.vel : '') : al.tipo === 'rep_radar_movel' ? 'radar móvel informado por motoristas' : al.tipo === 'rep_radar' ? 'radar informado por motoristas' : al.tipo.startsWith('rep_') ? ((RT[al.tipo.slice(4)] || {}).n || 'ocorrência') + ' informado por motoristas' : (AL[al.tipo] || ['', 'alerta'])[1];
   function mostrarAlerta(al, d) {
     const el = $('#navAlert'); el.hidden = false; el.className = 'navalert ' + (al.sev || '');
     el.innerHTML = `${ic(alIcon(al.tipo))}<span><b>${fKm(d)}</b>${esc(al.txt)}</span>${al.rid ? `<button class="chip" data-a="votar" data-id="${al.rid}" data-v="1">Ainda está lá</button><button class="chip" data-a="votar" data-id="${al.rid}" data-v="-1">Não está mais</button>` : ''}`;
