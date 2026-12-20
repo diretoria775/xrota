@@ -305,7 +305,7 @@
   }
   function trocarTema() {
     S.style = montarEstilo();
-    S.map.setStyle(S.style);
+    S.map.setStyle(S.style, { diff: false });
     document.documentElement.dataset.tema = S.prefs.tema;
   }
   const LARG = { normal: ['interpolate', ['linear'], ['zoom'], 5, 4, 10, 7, 15, 13], nav: ['interpolate', ['linear'], ['zoom'], 8, 9, 13, 16, 16, 30, 18, 52] };
@@ -344,6 +344,14 @@
       m.addLayer({ id: 'xr-rod-est', type: 'line', source: src, 'source-layer': 'transportation_name', minzoom: 5, filter: ['match', ref3, UFS, true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.estadual, 'line-width': larg(.7, 1.6), 'line-opacity': .8, 'line-blur': .4 } }, rotulo);
       m.addLayer({ id: 'xr-rod-fed', type: 'line', source: src, 'source-layer': 'transportation_name', minzoom: 4, filter: ['==', ref3, 'BR-'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROD.federal, 'line-width': larg(1, 2.2), 'line-opacity': .85, 'line-blur': .4 } }, rotulo);
     } catch (e) { console.warn('camadas de rodovias', e); }
+  }
+  /* desliza o marcador do carro até a nova posição (sem pulos entre um sinal de GPS e outro) */
+  let mkAnim = 0;
+  function moverMarcador(alvo, ms) {
+    if (!userMk) return; const de = userMk._xr || alvo; const t0 = performance.now(); const id = ++mkAnim;
+    const dist = Math.hypot(alvo[0] - de[0], alvo[1] - de[1]); if (dist > 0.02 || dist === 0) { userMk.setLngLat(alvo); userMk._xr = alvo; return; }
+    const passo = now => { if (id !== mkAnim) return; const k = Math.min(1, (now - t0) / ms); const q = [de[0] + (alvo[0] - de[0]) * k, de[1] + (alvo[1] - de[1]) * k]; userMk.setLngLat(q); userMk._xr = q; if (k < 1) requestAnimationFrame(passo); };
+    requestAnimationFrame(passo);
   }
   function camadasRota() {
     const m = S.map; const fc = { type: 'FeatureCollection', features: [] };
@@ -421,8 +429,8 @@
     const primeiro = !S.pos;
     S.pos = p; S.acc = c.accuracy; S.speed = spd || 0;
     store.set('ultimaPos', p);
-    if (!userMk && S.map) { const el = document.createElement('div'); el.className = 'me'; el.innerHTML = '<i></i><b></b>'; userMk = new maplibregl.Marker({ element: el, rotationAlignment: 'map' }).setLngLat(ll(p)).addTo(S.map); }
-    if (userMk) { userMk.setLngLat(ll(p)); if (S.heading != null) userMk.setRotation(S.heading); userMk.getElement().classList.toggle('dir', S.heading != null && S.speed > 3); }
+    if (!userMk && S.map) { const el = document.createElement('div'); el.className = 'me'; el.innerHTML = '<i></i><b></b><s><svg viewBox="0 0 48 48"><path d="M24 2 43 44 24 34 5 44Z" fill="#fff" stroke="#0a0f18" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 10 36.5 38 24 31 11.5 38Z" fill="#2b7cff"/></svg></s>'; userMk = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(ll(p)).addTo(S.map); userMk._xr = ll(p); }
+    if (userMk) { moverMarcador(ll(p), S.nav ? 950 : 600); if (S.heading != null) userMk.setRotation(S.heading); userMk.getElement().classList.toggle('dir', S.heading != null && S.speed > 3); }
     if (primeiro && !S.nav && !S.dest && S.map) S.map.flyTo({ center: ll(p), zoom: 14 });
     if (S.nav) navTick();
   }
@@ -1093,7 +1101,7 @@
     const h = location.hash.match(/ponto=(-?[\d.]+),(-?[\d.]+)/); if (h) S.map.once('load', () => S.map.flyTo({ center: [+h[2], +h[1]], zoom: 15 }));
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   }
-  window.XR_APP = { S, planejar, navTick: () => navTick() };
+  window.XR_APP = { S, planejar, navTick: () => navTick(), onFix };
   boot();
 })();
 /* painel de baixo: puxe para baixo para recolher e liberar o mapa; toque ou puxe para cima para abrir */

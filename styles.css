@@ -214,3 +214,9 @@ button.tgl span{flex:1;display:flex;flex-direction:column}button.tgl small{color
 button.tgl em{font-style:normal;font-weight:800;font-size:.85rem;color:#9aa3b2}button.tgl.on{border-color:#16c75a}button.tgl.on em{color:#16c75a}
 button.tgl .em.relevo{display:block;border-radius:10px;background:radial-gradient(ellipse at 30% 40%,rgba(255,255,255,.18),transparent 45%),radial-gradient(ellipse at 70% 70%,rgba(0,0,0,.55),transparent 50%),linear-gradient(135deg,#2b3a35,#1b2230)}
 body.navegando .instb{display:none}
+/* seta do carro na navegação */
+.me s{display:none}
+body.navegando .me{width:62px;height:62px}
+body.navegando .me i,body.navegando .me.dir b{display:none}
+body.navegando .me s{display:block;position:absolute;inset:0;filter:drop-shadow(0 3px 4px rgba(0,0,0,.55))}
+body.navegando .me s svg{width:100%;height:100%}
