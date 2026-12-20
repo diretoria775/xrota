@@ -184,3 +184,14 @@ body.navegando .toast{bottom:calc(var(--safe-b) + 104px)}
 .navtop .nt-dep{display:flex;align-items:center;gap:8px;padding:8px 16px;background:rgba(0,0,0,.22);color:#fff;font-size:.92rem}
 .navtop .nt-dep span{font-weight:700;opacity:.85}.navtop .nt-dep .ic{width:20px;height:20px;stroke-width:2.6}.navtop .nt-dep em{font-style:normal;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .navbot .rem b{color:#22c55e;font-size:1.6rem;font-weight:900;line-height:1.1}.navbot .rem small{color:var(--sil)}
+
+/* instalar o app */
+.instb{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 70px);z-index:60;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-radius:16px;background:rgba(18,22,30,.96);border:1px solid rgba(255,255,255,.1);box-shadow:0 10px 30px rgba(0,0,0,.45);animation:instIn .35s ease-out}
+.instb img{width:34px;height:34px;object-fit:contain}
+.instb span{flex:1;display:flex;flex-direction:column;line-height:1.2}
+.instb b{font-size:15px;color:#fff}.instb small{font-size:12px;color:#9aa3b2}
+.instb .btn{min-height:40px;padding:0 14px;font-size:14px}
+@keyframes instIn{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
+ol.inst{margin:14px 0;padding:0;list-style:none;counter-reset:p}
+ol.inst li{counter-increment:p;position:relative;padding:10px 10px 10px 46px;margin:8px 0;background:rgba(255,255,255,.05);border-radius:12px;line-height:1.4}
+ol.inst li::before{content:counter(p);position:absolute;left:10px;top:9px;width:26px;height:26px;border-radius:50%;background:#e3262f;color:#fff;font-weight:700;display:grid;place-items:center;font-size:14px}

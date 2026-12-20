@@ -920,9 +920,43 @@
   }
 
   /* ================= menu, legenda, sobre ================= */
+  /* ===== instalar o app (PWA) ===== */
+  let pedidoInstalar = null;
+  const instalado = () => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } };
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedidoInstalar = e; });
+  window.addEventListener('appinstalled', () => { pedidoInstalar = null; const b = $('#instBanner'); if (b) b.remove(); toast('XROTA instalado na tela do celular'); });
+  function plataforma() {
+    const u = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return /CriOS|FxiOS|EdgiOS/i.test(u) ? 'ios-outro' : 'ios';
+    if (/Android/i.test(u)) return /SamsungBrowser/i.test(u) ? 'samsung' : 'android';
+    return 'pc';
+  }
+  async function instalar() {
+    if (instalado()) { toast('O XROTA já está instalado neste aparelho'); return; }
+    if (pedidoInstalar) { pedidoInstalar.prompt(); try { await pedidoInstalar.userChoice; } catch (e) { } pedidoInstalar = null; return; }
+    const pf = plataforma();
+    const passos = {
+      ios: ['Abra este site no <b>Safari</b> (xrota.vercel.app).', 'Toque no botão <b>Compartilhar</b> (o quadrado com a seta para cima), na barra de baixo.', 'Role a lista e toque em <b>Adicionar à Tela de Início</b>.', 'Toque em <b>Adicionar</b>. O ícone do X aparece na tela do iPhone.'],
+      'ios-outro': ['No iPhone, a instalação é feita pelo <b>Safari</b>.', 'Copie o endereço <b>xrota.vercel.app</b> e abra no Safari.', 'Toque em <b>Compartilhar</b> (quadrado com seta para cima) e depois em <b>Adicionar à Tela de Início</b>.', 'Toque em <b>Adicionar</b>.'],
+      android: ['Abra este site no <b>Chrome</b> (xrota.vercel.app).', 'Toque no menu <b>⋮</b> (três pontinhos, no canto de cima).', 'Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.', 'Confirme em <b>Instalar</b>. O ícone do X aparece junto com os outros apps.'],
+      samsung: ['No navegador Samsung, toque no menu <b>☰</b> (embaixo, à direita).', 'Toque em <b>Adicionar página a</b> e depois em <b>Tela inicial</b>.', 'Confirme em <b>Adicionar</b>.'],
+      pc: ['No Chrome ou no Edge, clique no ícone de <b>instalar</b> no fim da barra de endereço (um monitor com seta).', 'Clique em <b>Instalar</b>.', 'No celular: Android pelo Chrome (menu ⋮ → Instalar app) e iPhone pelo Safari (Compartilhar → Adicionar à Tela de Início).']
+    }[pf];
+    modal(`<div class="sobre"><img src="${LOGO}" alt="X"><h2>Instalar o XROTA</h2><p>Fica com ícone na tela, abre em tela cheia e funciona como aplicativo.</p></div>
+      <ol class="inst">${passos.map(x => `<li>${x}</li>`).join('')}</ol>
+      <p class="muted small">É grátis e não ocupa quase nada de espaço. Depois de instalado, abra o XROTA pelo ícone e permita o uso da localização para o GPS funcionar.</p>
+      <button class="btn red full" data-a="fechar">Entendi</button>`);
+  }
+  function bannerInstalar() {
+    if (instalado() || store.get('instFechado', false) || $('#instBanner')) return;
+    const b = document.createElement('div'); b.id = 'instBanner'; b.className = 'instb';
+    b.innerHTML = `<img src="${LOGO}" alt=""><span><b>Instale o XROTA</b><small>Ícone na tela e abre como aplicativo</small></span><button class="btn red" data-a="instalar">Instalar</button><button class="ib sm" data-a="fecharInst" aria-label="Fechar">${ic('x')}</button>`;
+    document.body.appendChild(b);
+  }
+  setTimeout(bannerInstalar, 2500);
   function abrirMenu() {
     $('#drawer').innerHTML = `<div class="dbrand"><img src="${LOGO}" alt="X"><div><b>ROTA</b><small>${esc(CFG.SLOGAN)}</small></div></div>
-      <nav>${[['veiculos', 'truck', 'Meus veículos'], ['prefs', 'road', 'Anti-estrada de terra e navegação'], ['offline', 'offline', 'Mapas offline'], ['salvas', 'route', 'Rotas salvas'], ['historico', 'hist', 'Histórico de viagens'], ['conta', 'user', S.user ? 'Meu perfil e plano' : 'Entrar ou criar conta'], ['legenda', 'legend', 'Legenda do mapa'], ['sobre', 'star', 'Sobre o XROTA']].map(([a, i, t]) => `<button data-a="${a}">${ic(i)}${t}</button>`).join('')}</nav>
+      <nav>${(instalado() ? [] : [['instalar', 'dl', 'Instalar o app no celular']]).concat([['veiculos', 'truck', 'Meus veículos'], ['prefs', 'road', 'Anti-estrada de terra e navegação'], ['offline', 'offline', 'Mapas offline'], ['salvas', 'route', 'Rotas salvas'], ['historico', 'hist', 'Histórico de viagens'], ['conta', 'user', S.user ? 'Meu perfil e plano' : 'Entrar ou criar conta'], ['legenda', 'legend', 'Legenda do mapa'], ['sobre', 'star', 'Sobre o XROTA']]).map(([a, i, t]) => `<button data-a="${a}">${ic(i)}${t}</button>`).join('')}</nav>
       ${DEV}`;
     document.body.classList.add('menu');
   }
@@ -945,7 +979,7 @@
     const b = ev.target.closest('[data-a]'); if (!b) { if (ev.target.id === 'modal') fecharModal(); if (ev.target.id === 'scrim') fecharMenu(); return; }
     const a = b.dataset.a, id = b.dataset.id;
     const acts = {
-      fechar: fecharModal, menu: abrirMenu, veiculos: () => { fecharMenu(); abrirVeiculos(); }, prefs: () => { fecharMenu(); abrirPrefs(); }, offline: () => { fecharMenu(); abrirOffline(); },
+      fechar: fecharModal, menu: abrirMenu, instalar: () => { fecharMenu(); const bn = $('#instBanner'); if (bn) bn.remove(); instalar(); }, fecharInst: () => { store.set('instFechado', true); const bn = $('#instBanner'); if (bn) bn.remove(); }, veiculos: () => { fecharMenu(); abrirVeiculos(); }, prefs: () => { fecharMenu(); abrirPrefs(); }, offline: () => { fecharMenu(); abrirOffline(); },
       salvas: () => { fecharMenu(); abrirSalvas(); }, historico: () => { fecharMenu(); abrirHistorico(); }, conta: () => { fecharMenu(); abrirConta(); }, legenda: () => { fecharMenu(); abrirLegenda(); }, sobre: () => { fecharMenu(); abrirSobre(); },
       novoV: () => formVeiculo(), editV: () => formVeiculo(S.vehicles.find(v => v.id === id)),
       usarV: () => { S.vid = id; store.set('vid', id); fecharModal(); renderTopo(); if (S.tela === 'busca') renderBusca(); toast('Veículo: ' + veic().nome); if (S.plano && S.ultimoPlano) planejar(); },
